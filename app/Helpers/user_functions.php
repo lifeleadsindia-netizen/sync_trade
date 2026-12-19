@@ -4,6 +4,7 @@ use App\Models\DailyTeamShareIncome;
 use App\Models\Country;
 use App\Models\DirectIncome;
 use App\Models\HeroOfTheMonthReward;
+use App\Models\IbIncome;
 use App\Models\LevelIncome;
 use App\Models\MemberDetail;
 use App\Models\PackageDistribution;
@@ -216,6 +217,11 @@ function totalMemberDailyTeamInvestmentShare($memberid)
     return totalMemberLevelIncome($memberid);
 }
 
+function totalMemberIbIncome($memberid)
+{
+    return (float) IbIncome::where([['memberid', $memberid], ['status', 'Paid']])->sum('amount');
+}
+
 function totalIncome($memberid)
 {
     $sum = totalMemberRoiIncome($memberid)
@@ -224,7 +230,8 @@ function totalIncome($memberid)
         + totalMemberLevelIncome($memberid)
         + totalMemberHeroOfTheMonthIncome($memberid)
         + totalMemberPartnershipIncome($memberid)
-        + totalMemberSingleLegIncome($memberid);
+        + totalMemberSingleLegIncome($memberid)
+        + totalMemberIbIncome($memberid);
 
     return $sum;
 }

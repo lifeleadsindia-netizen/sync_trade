@@ -1193,7 +1193,7 @@
                             <div class="card-body p-4">
                                 <!-- Banner Top Section -->
                                 <div class="row align-items-center">
-                                    <div class="col-lg-7 col-md-12 mb-4 mb-lg-0">
+                                    <div class="col-12">
                                         <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
                                             <div class="d-flex align-items-center">
                                                 <i class="fab fa-whatsapp text-success me-2" style="font-size: 32px;"></i>
@@ -1209,7 +1209,7 @@
                                                 <i class="fas fa-history me-1"></i> Airdrop History
                                             </a>
                                         </div>
-                                        <div class="d-flex align-items-center bg-dark p-3 rounded mb-3"
+                                        {{-- <div class="d-flex align-items-center bg-dark p-3 rounded mb-3"
                                             style="border-left: 4px solid #00e676;">
                                             <div class="me-3">
                                                 <span class="badge rounded-circle p-2"
@@ -1224,7 +1224,7 @@
                                                 <small class="text-white-50 text-uppercase"
                                                     style="letter-spacing: 0.5px;">Tokens Per WhatsApp Message (Max 10/Day = 5,000 PEPE)</small>
                                             </div>
-                                        </div>
+                                        </div> --}}
                                         <!-- Promotional Note Box -->
                                         <!--<div class="p-3 rounded"-->
                                         <!--    style="background: rgba(0, 230, 118, 0.08); border: 1px solid rgba(0, 230, 118, 0.3);">-->
@@ -1239,7 +1239,7 @@
                                         <!--</div>-->
                                     </div>
 
-                                    <div class="col-lg-5 col-md-12">
+                                    {{-- <div class="col-lg-5 col-md-12">
                                         <!-- Feature Bullets -->
                                         <div class="ps-lg-3">
                                             <div class="d-flex align-items-center mb-3 p-2 rounded"
@@ -1275,14 +1275,14 @@
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
+                                    </div> --}}
                                 </div>
 
-                                <hr style="border-color: rgba(255, 255, 255, 0.1);" class="my-4">
+                                <hr style="border-color: rgba(255, 255, 255, 0.1);" class="my-3">
 
                                 <!-- Statistics Section -->
                                 <div class="row g-2 mb-4 text-center">
-                                    <div class="col-lg-2 col-md-4 col-6">
+                                    {{-- <div class="col-lg-2 col-md-4 col-6">
                                         <div class="p-2 rounded bg-dark border border-secondary text-center h-100 d-flex flex-column justify-content-between">
                                             <div>
                                                 <small class="text-white-50 d-block mb-1">Today's Share</small>
@@ -1333,8 +1333,8 @@
                                             </div>
                                             <small class="text-warning mt-1 d-block" style="font-size: 10px;">+500 PEPE each</small>
                                         </div>
-                                    </div>
-                                    <div class="col-lg-2 col-md-4 col-6">
+                                    </div> --}}
+                                    <div class="col-md-6 col-12">
                                         <div class="p-2 rounded bg-dark border border-secondary text-center h-100 d-flex flex-column justify-content-between">
                                             <div>
                                                 <small class="text-white-50 d-block mb-1">Total PEPE Earned</small>
@@ -1345,7 +1345,7 @@
                                             <small class="text-white-50 mt-1 d-block" style="font-size: 10px;">All 3 Rules</small>
                                         </div>
                                     </div>
-                                    <div class="col-lg-2 col-md-4 col-6">
+                                    <div class="col-md-6 col-12">
                                         <div class="p-2 rounded bg-dark border position-relative text-center h-100 d-flex flex-column justify-content-between"
                                             style="border-color: #00e676 !important; background: rgba(0, 230, 118, 0.04) !important;">
                                             <div>

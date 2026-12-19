@@ -6,6 +6,7 @@ use App\Models\DailyTeamShareIncome;
 use App\Models\DirectIncome;
 use App\Models\LevelIncome;
 use App\Models\HeroOfTheMonthReward;
+use App\Models\IbIncome;
 use App\Models\MemberDetail;
 use App\Models\PartnershipIncome;
 use App\Models\RoiLevelIncome;
@@ -53,6 +54,14 @@ class IncomeController extends Controller
         $result['hData'] = HeroOfTheMonthReward::where([['memberid', $result['data']['memberid']], ['status', 'Paid']])->orderby('created_at', 'desc')->get();
 
         return view('member.income.hero-rewards')->with($result);
+    }
+
+    public function ibIncome()
+    {
+        $result['data'] = MemberDetail::where('memberid', session('MEMBER_ID'))->first();
+        $result['ibData'] = IbIncome::where([['memberid', $result['data']['memberid']], ['status', 'Paid']])->orderby('created_at', 'desc')->get();
+
+        return view('member.income.ib-incomes')->with($result);
     }
 
     // public function singleLegIncome()

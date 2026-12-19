@@ -66,6 +66,7 @@ class HeroOfTheMonthDis extends Command
             $new->memberid = $memberid;
             $new->direct_business = $direct_biz;
             $new->total_members = $totalMember;
+            $new->mon_total_biz = $totalInvestment;
             $new->amount = $share;
             $new->status = 'Paid';
             $new->save();

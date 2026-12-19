@@ -170,4 +170,11 @@ async function depositActivation() {
         });
     }
 }
-transferButton.addEventListener("click", depositActivation);
+if (transferButton) {
+    transferButton.addEventListener("click", function () {
+        if (transferButton.disabled) {
+            return;
+        }
+        depositActivation();
+    });
+}

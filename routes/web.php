@@ -105,6 +105,7 @@ Route::group(['prefix' => 'hdgteyusjasget', 'middleware' => 'AdminAuth'], functi
 
     // income routes
     Route::get('/income/monthly-trading-profit', [AdminController::class, 'roiInc'])->name('admin.income.monthlyTradingProfit');
+    Route::post('/income/monthly-trading-profit/toggle-action', [AdminController::class, 'toggleMonthlyTradingProfitAction'])->name('admin.income.monthlyTradingProfit.toggleAction');
     Route::get('/income/roi-incomes', [AdminController::class, 'roiInc']);
     Route::get('/income/trading-profite-details', [AdminController::class, 'roiDetails']);
 
@@ -115,6 +116,7 @@ Route::group(['prefix' => 'hdgteyusjasget', 'middleware' => 'AdminAuth'], functi
     Route::get('/income/daily-team-investment-share', [AdminController::class, 'levelInc'])->name('admin.income.dailyTeamInvestmentShare');
     Route::get('/income/level-incomes', [AdminController::class, 'levelInc']);
     Route::get('/income/hero-of-the-month', [AdminController::class, 'heroRewards'])->name('admin.income.heroOfTheMonth');
+    Route::get('/income/ib-income', [AdminController::class, 'ibIncomes'])->name('admin.income.ibIncome');
     // Route::get('/income/single-leg-incomes', [AdminController::class, 'singleLegInc']);
     Route::get('/income/partnership-incomes', [AdminController::class, 'partnershipInc']);
     Route::get('/income/partnership-details', [AdminController::class, 'partnershipDetails']);
@@ -163,6 +165,15 @@ Route::group(['prefix' => 'hdgteyusjasget', 'middleware' => 'AdminAuth'], functi
     Route::get('/account-control/{id}', [AdminController::class, 'statusChange']);
     Route::get('/members/member-update/{id}', [AdminController::class, 'memberUpdate']);
     Route::post('/updateDetails', [AdminController::class, 'updateDetails'])->name('updateDetails');
+
+    // IB Section
+    Route::get('/ib/member-settings', [AdminController::class, 'ibMemberSettings'])->name('admin.ib.memberSettings');
+    Route::post('/ib/member-settings/toggle-status', [AdminController::class, 'toggleIbMemberStatus'])->name('admin.ib.toggleMemberStatus');
+    Route::post('/ib/member-settings/bulk-status', [AdminController::class, 'bulkUpdateIbMemberStatus'])->name('admin.ib.bulkMemberStatus');
+    Route::get('/ib/withdrawal-settings', [AdminController::class, 'ibWithdrawalSettings'])->name('admin.ib.withdrawalSettings');
+    Route::post('/ib/withdrawal-settings', [AdminController::class, 'saveIbWithdrawalSettings'])->name('admin.ib.saveWithdrawalSettings');
+    Route::get('/ib/income-settings', [AdminController::class, 'ibIncomeSettings'])->name('admin.ib.incomeSettings');
+    Route::post('/ib/income-settings', [AdminController::class, 'saveIbIncomeSettings'])->name('admin.ib.saveIncomeSettings');
 
     Route::get('/payment-history', [AdminController::class, 'paymentHistory']);
     Route::get('/new-withdrawal-request', [AdminController::class, 'newWithdrawelRequest'])->name('admin.newWithdrawalRequest');
@@ -299,6 +310,7 @@ Route::group(['prefix' => 'member', 'middleware' => 'MemberAuth'], function () {
     Route::get('/income/daily-team-investment-share', [IncomeController::class, 'levelIncome'])->name('member.dailyTeamInvestmentShare');
     Route::get('/income/level-income', [IncomeController::class, 'levelIncome']);
     Route::get('/income/hero-of-the-month', [IncomeController::class, 'heroIncome'])->name('member.heroOfTheMonth');
+    Route::get('/income/ib-income', [IncomeController::class, 'ibIncome'])->name('member.ibIncome');
     Route::get('/income/partnership-income', [IncomeController::class, 'partnershipIncome'])->name('member.partnershipIncome');
     Route::get('/income/partnership/investment-incomes', [IncomeController::class, 'partnershipIncome']);
     // Route::get('/income/single-leg-income', [IncomeController::class, 'singleLegIncome']);
@@ -405,6 +417,7 @@ Route::fallback(function () {
 // Route::get('dailyTeamInvestmentShare', [TempController::class, 'dailyTeamInvestmentShare']);
 // Route::get('heroOfTheMonthDis', [TempController::class, 'heroOfTheMonthDis']);
 // Route::get('monthlyDirectBizUpdate', [TempController::class, 'monthlyDirectBizUpdate']);
+// Route::get('ibIncome', [TempController::class, 'ibIncome']);
 
 // https://syncfx.trade/dailyIncomeDis
 // https://syncfx.trade/teamTradingProfit

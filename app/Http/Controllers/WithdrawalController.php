@@ -25,6 +25,7 @@ class WithdrawalController extends Controller
         $result['data'] = MemberDetail::where('memberid', $memberid)->first();
         $result['country'] = Country::where('name', $country)->first();
         $result['wdata'] = WithdrawalRequest::where('memberid', $memberid)->get();
+        $result['withdrawalChargePercent'] = PackageDistribution::getWithdrawalChargePercent();
 
         return view('member.wallet.main-wallet')->with($result);
     }
@@ -51,10 +52,13 @@ class WithdrawalController extends Controller
                 }
             }
             if ($balance >= $withAmount) {
+                $chargePercent = PackageDistribution::getWithdrawalChargePercent();
+                $netAmount = round($withAmount - (($withAmount * $chargePercent) / 100), 2);
+
                 // if (Hash::check($txn_password, $result->txn_password)) {
                 return response()->json([
                     'code' => 1,
-                    'data' => $withAmount * 100 / 100,
+                    'data' => $netAmount,
                 ]);
                 // } else {
                 //     return response()->json([
@@ -125,6 +129,18 @@ class WithdrawalController extends Controller
         // $txnid = $request->post('txnid');
 
         $memberData = MemberDetail::where('memberid', $memberid)->first();
+        if (! $memberData) {
+            session()->flash('failedMsg', 'Invalid member account.');
+
+            return redirect()->back();
+        }
+
+        if (! $memberData->isWithdrawalActive()) {
+            session()->flash('failedMsg', 'Withdrawal is currently deactivated for your account. Please contact admin.');
+
+            return redirect()->back();
+        }
+
         $Status = $memberData['status'];
         $wallet = $memberData['wallet'];
 
@@ -146,8 +162,9 @@ class WithdrawalController extends Controller
             return redirect()->back();
         }
 
-        $service = 0; // ($amount * 15) / 100;
-        $netAmount = $amount - $service;
+        $chargePercent = PackageDistribution::getWithdrawalChargePercent();
+        $service = round(($amount * $chargePercent) / 100, 2);
+        $netAmount = round(max(0, $amount - $service), 2);
 
         $date = date('Y-m-d H:i:s');
         $requestid = 'RQ'.time();
@@ -168,7 +185,7 @@ class WithdrawalController extends Controller
             $var->wallet_address = $mem->member_wallet;
             $var->gross_amount = $amount;
             $var->service_charge = $service;
-            $var->net_amount = $amount;
+            $var->net_amount = $netAmount;
             $var->save();
 
             walletTransfer($memberid, $amount, 'credit', $wallet, 'Withdrawal', ' $ '.$amount.' have been withdrawn by Member from wallet. Payment Id-'.$var->id);
@@ -662,6 +679,9 @@ class WithdrawalController extends Controller
         if (!$memberData) {
             return response()->json(['success' => false, 'message' => 'Member acount not found']);
         }
+        if (! $memberData->isWithdrawalActive()) {
+            return response()->json(['success' => false, 'message' => 'Withdrawal is currently deactivated for your account. Please contact admin.'], 403);
+        }
         $Status = $memberData['status'];
 
         // Calculate available PEPE tokens
@@ -794,6 +814,14 @@ class WithdrawalController extends Controller
             ], 404);
         }
 
+        if (! $mem->isWithdrawalActive()) {
+            return response()->json([
+                'code' => 0,
+                'status' => 'error',
+                'message' => 'Withdrawal is currently deactivated for your account. Please contact admin.',
+            ], 403);
+        }
+
         $wallet = (float) ($mem->pepe_wallet ?? 0);
         if ($amount <= 0 || $wallet < $amount) {
             return response()->json([
@@ -839,6 +867,7 @@ class WithdrawalController extends Controller
         $result['country'] = Country::where('name', $country)->first();
         $result['staking_details'] = StakingDetail::where('memberid', $memberid)->orderBy('id', 'desc')->get();
         $result['trading_settings'] = PackageDistribution::getActiveSetting();
+        $result['withdrawalChargePercent'] = PackageDistribution::getTradingWithdrawalChargePercent();
 
         return view('member.wallet.trading-withdrawal')->with($result);
     }
@@ -861,6 +890,15 @@ class WithdrawalController extends Controller
             ], 404);
         }
 
+        if (! $member->isWithdrawalActive()) {
+            return response()->json([
+                'code' => 0,
+                'data' => 0,
+                'member_withdrawal_active' => false,
+                'message' => 'Withdrawal is currently deactivated for your account. Please contact admin.',
+            ]);
+        }
+
         $tradingSetting = PackageDistribution::getActiveSetting();
         $adminStatus = $tradingSetting->isOn() ? 'on' : 'off';
 
@@ -878,6 +916,7 @@ class WithdrawalController extends Controller
                 'code' => 1,
                 'data' => 0,
                 'admin_status' => 'on',
+                'member_withdrawal_active' => true,
                 'message' => 'Trading Wallet is active.',
             ]);
         }
@@ -914,6 +953,14 @@ class WithdrawalController extends Controller
                 'status' => 'error',
                 'message' => 'Member account not found.',
             ], 404);
+        }
+
+        if (! $mem->isWithdrawalActive()) {
+            return response()->json([
+                'code' => 0,
+                'status' => 'error',
+                'message' => 'Withdrawal is currently deactivated for your account. Please contact admin.',
+            ], 403);
         }
 
         $staking = StakingDetail::find($stakingId);
@@ -955,8 +1002,9 @@ class WithdrawalController extends Controller
             ]);
         }
 
-        $service = 0; // Configured to 0 for now. Adjust if needed.
-        $netAmount = $amount - $service;
+        $chargePercent = PackageDistribution::getTradingWithdrawalChargePercent();
+        $service = round(($amount * $chargePercent) / 100, 2);
+        $netAmount = round(max(0, $amount - $service), 2);
         $date = date('Y-m-d H:i:s');
         $requestid = 'TRD-'.$stakingId.'-'.time();
         $txnid = $request->post('txnid') ?? '0x'.str_pad(bin2hex(random_bytes(32)), 64, '0', STR_PAD_LEFT);

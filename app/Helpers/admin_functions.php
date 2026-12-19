@@ -4,6 +4,7 @@ use App\Models\Country;
 use App\Models\DailyIncome;
 use App\Models\DirectIncome;
 use App\Models\HeroOfTheMonthReward;
+use App\Models\IbIncome;
 use App\Models\LevelIncome;
 use App\Models\MemberDetail;
 use App\Models\PackageDetail;
@@ -189,6 +190,11 @@ function totalAdminDailyTeamInvestmentShare()
     return totalAdminLevelIncome();
 }
 
+function totalAdminIbIncome()
+{
+    return (float) IbIncome::where('status', 'Paid')->sum('amount');
+}
+
 function totalIn()
 {
     $sum = totalAdminRoiIncome()
@@ -196,7 +202,8 @@ function totalIn()
         + totalAdminStakingLevelIncome()
         + totalAdminLevelIncome()
         + totalAdminHeroOfTheMonthIncome()
-        + totalAdminPartnershipIncome();
+        + totalAdminPartnershipIncome()
+        + totalAdminIbIncome();
 
     return $sum;
 }

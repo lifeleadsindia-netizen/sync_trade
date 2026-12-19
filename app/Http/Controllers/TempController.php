@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\DailyTeamShareIncome;
 use App\Models\HeroOfTheMonthReward;
+use App\Models\IbIncome;
+use App\Models\IbRate;
 use App\Models\LevelIncome;
 use App\Models\MemberDetail;
 use App\Models\PackageDetail;
@@ -38,7 +40,7 @@ class TempController extends Controller
                 }
                 $tradingWalletAmount = $value->trading_wallet_amount;
     
-                $stak_amount = ($tradingWalletAmount / 100 * $rate) / 30;
+                $stak_amount = ($tradingWalletAmount / 100 * $rate) / 23;
                 if (rand(0, 1) == 1) {
                     $stak_amount += $stak_amount / 100 * rand(1, 10);
                 } else {
@@ -405,6 +407,59 @@ class TempController extends Controller
             $Sponsorid = $var->memberid;
 
             sleep(1);
+        }
+    }
+
+    public function ibIncome()
+    {
+        $stakings = StakingDetail::where('status', 'Deactive')->where('ib_status', 0)->get();
+        $ibRate = IbRate::getActiveSetting();
+
+        foreach ($stakings as $value) {
+            $memberid = $value->memberid;
+            $package = (float) $value->trade_percentage;
+            $ibTotal = ($package * 5) / 100;
+            $sponsorid = getSponsorid($memberid);
+
+            for ($i = 1; $i <= 10; $i++) {
+                if (empty($sponsorid) || $sponsorid == 'Root') {
+                    break;
+                }
+
+                $var = MemberDetail::where('memberid', $sponsorid)->first();
+                if (! $var) {
+                    break;
+                }
+
+                $rate = (float) ($ibRate->{"level_{$i}"} ?? 0);
+                $amount = round(($ibTotal * $rate) / 100, 4);
+
+                if ($amount > 0 && $var->status == 'Active' && ($var->ib_status ?? 'Active') == 'Active') {
+                    $insert = new IbIncome;
+                    $insert->staking_id = $value->id;
+                    $insert->memberid = $sponsorid;
+                    $insert->level = $i;
+                    $insert->level_id = $memberid;
+                    $insert->name = getName($memberid);
+                    $insert->package = $package;
+                    $insert->ib_pool = $ibTotal;
+                    $insert->rate = $rate;
+                    $insert->amount = $amount;
+                    $insert->status = 'Paid';
+                    $insert->save();
+
+                    $wallet = (float) $var->wallet;
+                    $var->wallet = $wallet + $amount;
+                    $var->save();
+
+                    walletTransfer($sponsorid, $amount, 'debit', $wallet, 'IB Income', 'Level '.$i.' IB Income Amount Added into wallet.');
+                }
+
+                $sponsorid = $var->sponsorid;
+            }
+
+            $value->ib_status = 1;
+            $value->save();
         }
     }
 }

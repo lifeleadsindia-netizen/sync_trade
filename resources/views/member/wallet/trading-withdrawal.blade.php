@@ -23,7 +23,19 @@
 
                             @php
                                 $adminStatusOn = isset($trading_settings) && $trading_settings->isOn();
+                                $isMemberWithdrawalActive = ($data->withdrawal_status ?? 'Active') === 'Active';
+                                $tradingChargePercent = (float) ($withdrawalChargePercent ?? 0);
                             @endphp
+
+                            <div class="alert alert-warning mx-4 mt-3 mb-3" role="alert">
+                                <strong>Trading Withdrawal Charges:</strong> {{ number_format($tradingChargePercent, 2) }}%
+                            </div>
+
+                            @if (! $isMemberWithdrawalActive)
+                                <div class="alert alert-danger mx-4 mt-0 mb-3" role="alert">
+                                    <strong>Notice:</strong> Withdrawal is currently deactivated for your account. Please contact admin.
+                                </div>
+                            @endif
 
 
                             
@@ -65,11 +77,13 @@
                                                 $isDeactive = ($list->status === 'Deactive');
                                                 $hasBalance = ((float) $list->trading_wallet_amount > 0);
 
-                                                $canWithdraw = $adminStatusOn && !$isLockActive && !$isDeactive && $hasBalance;
+                                                $canWithdraw = $adminStatusOn && $isMemberWithdrawalActive && !$isLockActive && !$isDeactive && $hasBalance;
 
                                                 $disabledReason = '';
                                                 if ($isDeactive) {
                                                     $disabledReason = 'Package is deactivated';
+                                                } elseif (!$isMemberWithdrawalActive) {
+                                                    $disabledReason = 'Withdrawal is currently deactivated for your account';
                                                 } elseif (!$adminStatusOn) {
                                                     $disabledReason = 'Trading Wallet withdrawals are currently OFF';
                                                 } elseif ($isLockActive) {
@@ -143,6 +157,8 @@
 <script>
     let countdownInterval;
     let adminTradingStatus = "{{ $adminStatusOn ? 'on' : 'off' }}";
+    let memberWithdrawalActive = {{ $isMemberWithdrawalActive ? 'true' : 'false' }};
+    let tradingWithdrawalChargePercent = {{ (float) ($withdrawalChargePercent ?? 0) }};
 
     function revalidateAdminStatus(callback) {
         $.ajax({
@@ -153,6 +169,14 @@
                 withAmount: 0
             },
             success: function(res) {
+                if (res && typeof res.member_withdrawal_active !== 'undefined') {
+                    let prevMemberWithdrawal = memberWithdrawalActive;
+                    memberWithdrawalActive = !!res.member_withdrawal_active;
+                    if (prevMemberWithdrawal !== memberWithdrawalActive) {
+                        location.reload();
+                        return;
+                    }
+                }
                 if (res && res.admin_status) {
                     let oldStatus = adminTradingStatus;
                     adminTradingStatus = res.admin_status;
@@ -185,6 +209,10 @@
 
         if (amount <= 0) {
             return { eligible: false, reason: 'No trading balance available' };
+        }
+
+        if (!memberWithdrawalActive) {
+            return { eligible: false, reason: 'Withdrawal is currently deactivated for your account' };
         }
 
         if (adminTradingStatus !== 'on') {
@@ -331,15 +359,28 @@
             return;
         }
 
+        if (!memberWithdrawalActive) {
+            Swal.fire('Error', 'Withdrawal is currently deactivated for your account. Please contact admin.', 'error');
+            updateAllWithdrawalButtons();
+            return;
+        }
+
         if (adminTradingStatus !== 'on') {
             Swal.fire('Error', 'Trading Wallet withdrawals are currently disabled by administration.', 'error');
             updateAllWithdrawalButtons();
             return;
         }
 
+        let chargeFee = (Number(amount) * tradingWithdrawalChargePercent) / 100;
+        let netReceivable = Math.max(0, Number(amount) - chargeFee);
+        let confirmText = 'Are you sure you want to withdraw $' + Number(amount).toFixed(2) + ' from your Trading Wallet?';
+        if (tradingWithdrawalChargePercent > 0) {
+            confirmText += ' (Withdrawal Charge ' + tradingWithdrawalChargePercent.toFixed(2) + '%: -$' + chargeFee.toFixed(2) + ', Net: $' + netReceivable.toFixed(2) + ')';
+        }
+
         Swal.fire({
             title: 'Confirm Withdrawal',
-            text: 'Are you sure you want to withdraw $' + Number(amount).toFixed(2) + ' from your Trading Wallet?',
+            text: confirmText,
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Yes, Withdraw',

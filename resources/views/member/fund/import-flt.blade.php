@@ -320,15 +320,31 @@
                             @enderror
                         </div>
 
+                        @php
+                            $isDepositActive = ($data->deposit_status ?? 'Active') === 'Active';
+                        @endphp
+
+                        @if (! $isDepositActive)
+                            <div class="alert alert-danger mb-4" role="alert">
+                                <i class="fa-solid fa-ban me-2"></i>Deposit is currently deactivated for your account. Please contact admin.
+                            </div>
+                        @endif
+
                         <div class="dep-footer">
                             <div class="dep-secure">
                                 <i class="fa-solid fa-shield-halved"></i> Secure blockchain transaction via MetaMask
                             </div>
                             <input type="hidden" id="csrf" value="{{ csrf_token() }}">
                             <input type="hidden" id="route" value="{{ route('addFund') }}">
-                            <button class="btn dep-btn transferBtn">
-                                <i class="fa-solid fa-bolt me-2"></i>Deposit Fund
-                            </button>
+                            @if ($isDepositActive)
+                                <button type="button" class="btn dep-btn transferBtn">
+                                    <i class="fa-solid fa-bolt me-2"></i>Deposit Fund
+                                </button>
+                            @else
+                                <button type="button" class="btn dep-btn" disabled style="opacity: 0.55; cursor: not-allowed;">
+                                    <i class="fa-solid fa-ban me-2"></i>Deposit Fund
+                                </button>
+                            @endif
                         </div>
                     </div>
                 </div>

@@ -10,9 +10,6 @@ use App\Models\TeamTradingProfitConfiction;
 use App\Models\WalletTransfer;
 use App\Models\WithdrawalIncome;
 use App\Models\WithdrawalRequest;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 
 function walletTransfer($memberid, $amount, $type, $wallet, $walletType, $text)
 {
@@ -124,7 +121,7 @@ function withdrawalIncome($sponsorid, $memberid, $name, $id, $type)
 
         $var = WithdrawalRequest::find($id);
         $gross_amount = $var->gross_amount;
-        $service_charge = $var->gross_amount / 10;
+        $service_charge = (float) ($var->service_charge ?? 0);
         $limit = 6;
 
         for ($i = 1; $i < $limit; $i++) {

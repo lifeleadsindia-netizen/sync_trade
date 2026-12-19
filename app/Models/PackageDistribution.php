@@ -30,6 +30,13 @@ class PackageDistribution extends Model
         'package_1_rate',
         'package_2_rate',
         'package_3_rate',
+        'withdrawal_charge',
+        'trading_withdrawal_charge',
+    ];
+
+    protected $attributes = [
+        'withdrawal_charge' => 0.00,
+        'trading_withdrawal_charge' => 0.00,
     ];
 
     /**
@@ -49,6 +56,8 @@ class PackageDistribution extends Model
         'package_1_rate' => 'float',
         'package_2_rate' => 'float',
         'package_3_rate' => 'float',
+        'withdrawal_charge' => 'float',
+        'trading_withdrawal_charge' => 'float',
     ];
 
     public function getP2pWalletAttribute(): float
@@ -69,6 +78,8 @@ class PackageDistribution extends Model
                 'package_1_rate' => (float) (PackagePlan::where('id', 1)->value('return_percent') ?? 0.0),
                 'package_2_rate' => (float) (PackagePlan::where('id', 2)->value('return_percent') ?? 0.0),
                 'package_3_rate' => (float) (PackagePlan::where('id', 3)->value('return_percent') ?? 0.0),
+                'withdrawal_charge' => 0.00,
+                'trading_withdrawal_charge' => 0.00,
             ]);
         }
 
@@ -89,6 +100,20 @@ class PackageDistribution extends Model
     public static function getDefaultWithdrawalPercent(): float
     {
         return 100.00;
+    }
+
+    public static function getWithdrawalChargePercent(): float
+    {
+        $setting = static::first();
+
+        return max(0.0, (float) ($setting?->withdrawal_charge ?? 0.0));
+    }
+
+    public static function getTradingWithdrawalChargePercent(): float
+    {
+        $setting = static::first();
+
+        return max(0.0, (float) ($setting?->trading_withdrawal_charge ?? 0.0));
     }
 
     public static function getStatus(): string
@@ -177,6 +202,8 @@ class PackageDistribution extends Model
             'status' => (string) ($config->status ?? 'on'),
             'capping' => (float) ($config->capping ?? (PackagePlan::value('max_return_percent') ?? 0.0)),
             'capping_percent' => (float) ($config->capping ?? (PackagePlan::value('max_return_percent') ?? 0.0)),
+            'withdrawal_charge' => (float) ($config->withdrawal_charge ?? 0.0),
+            'trading_withdrawal_charge' => (float) ($config->trading_withdrawal_charge ?? 0.0),
         ];
     }
 }

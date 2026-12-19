@@ -34,12 +34,16 @@
                             <th>Paid Today</th>
                             <th>Total Paid</th>
                             <th>Total Balance</th>
+                            <th>Broker Investment Status</th>
                             <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         @php $i = 1; @endphp
                         @foreach ($rData as $list)
+                            @php
+                                $actionStatus = ($list['action_status'] ?? 'Pending') === 'Submitted' ? 'Submitted' : 'Pending';
+                            @endphp
                             <tr>
                                 <td>{{ $i }}</td>
                                 <td>{{ date('d-m-Y', strtotime($list['date'] ?? $list['created_at'])) }}</td>
@@ -51,6 +55,13 @@
                                 <td>$ {{ number_format($list['amount'], 4) }}</td>
                                 <td>$ {{ totalEarning($list['staking_id']) }}</td>
                                 <td>$ {{ totalStakingBalance($list['staking_id']) }}</td>
+                                <td>
+                                    @if ($actionStatus === 'Submitted')
+                                        <span class="inc-badge paid"><i class="fa-solid fa-circle-check"></i>Submitted</span>
+                                    @else
+                                        <span class="inc-badge pending"><i class="fa-solid fa-hourglass-half"></i>Pending</span>
+                                    @endif
+                                </td>
                                 <td>
                                     @if ($list['status'] == 'Unpaid')
                                         <span class="inc-badge unpaid"><i class="fa-solid fa-clock"></i>{{ $list['status'] }}</span>

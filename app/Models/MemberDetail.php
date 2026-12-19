@@ -9,6 +9,13 @@ class MemberDetail extends Model
 {
     protected $guarded = [];
 
+    protected $attributes = [
+        'ib_status' => 'Active',
+        'deposit_status' => 'Active',
+        'package_status' => 'Active',
+        'withdrawal_status' => 'Active',
+    ];
+
     protected $casts = [
         'file_read' => 'array',
         'pepe_wallet' => 'float',
@@ -302,5 +309,25 @@ class MemberDetail extends Model
         }
 
         return $this->status ?? 'Temp';
+    }
+
+    public function isIbActive(): bool
+    {
+        return ($this->ib_status ?? 'Active') === 'Active';
+    }
+
+    public function isDepositActive(): bool
+    {
+        return ($this->deposit_status ?? 'Active') === 'Active';
+    }
+
+    public function isPackageActive(): bool
+    {
+        return ($this->package_status ?? 'Active') === 'Active';
+    }
+
+    public function isWithdrawalActive(): bool
+    {
+        return ($this->withdrawal_status ?? 'Active') === 'Active';
     }
 }

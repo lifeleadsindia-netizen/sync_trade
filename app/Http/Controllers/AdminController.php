@@ -10,6 +10,8 @@ use App\Models\DailyTeamShareIncome;
 use App\Models\DashMessage;
 use App\Models\DirectIncome;
 use App\Models\HeroOfTheMonthReward;
+use App\Models\IbIncome;
+use App\Models\IbRate;
 use App\Models\ImportFund;
 use App\Models\LevelIncome;
 use App\Models\MemberDetail;
@@ -350,6 +352,237 @@ class AdminController extends Controller
 
             return redirect()->back();
         }
+    }
+
+    /**
+     * Display IB Section -> Member Settings listing all members from member_details.
+     */
+    public function ibMemberSettings(Request $request)
+    {
+        $memberId = trim((string) $request->query('member_id', ''));
+        $query = MemberDetail::query();
+        if ($memberId !== '') {
+            $query->where('memberid', $memberId);
+        }
+        $filterMeta = $this->applyAdminDateFilter($query, $request, 'created_at', ['created_at' => 'created_at']);
+        if ($memberId !== '') {
+            $filterMeta['filterActive'] = true;
+            $filterMeta['filterSummary'] = 'Member: ' . $memberId . (! empty($filterMeta['filterSummary']) ? ' | ' . $filterMeta['filterSummary'] : '');
+        }
+        $result = array_merge($filterMeta, [
+            'data' => $query->orderBy('id', 'desc')->get(),
+            'pageTitle' => 'Member Settings',
+            'action' => url('hdgteyusjasget/ib/member-settings'),
+            'showMemberIdFilter' => true,
+        ]);
+
+        return view('admin.ib.member-settings')->with($result);
+    }
+
+    /**
+     * Toggle one of the Member Settings statuses (ib_status, deposit_status, package_status, withdrawal_status).
+     */
+    public function toggleIbMemberStatus(Request $request)
+    {
+        $validated = $request->validate([
+            'id' => 'required|integer|exists:member_details,id',
+            'field' => 'required|string|in:ib_status,deposit_status,package_status,withdrawal_status',
+        ]);
+
+        $member = MemberDetail::findOrFail($validated['id']);
+        $field = $validated['field'];
+        $currentStatus = $member->{$field} ?? 'Active';
+        $nextStatus = $currentStatus === 'Active' ? 'Deactive' : 'Active';
+
+        $member->{$field} = $nextStatus;
+        $member->save();
+
+        $labels = [
+            'ib_status' => 'IB Status',
+            'deposit_status' => 'Deposit Status',
+            'package_status' => 'Package Status',
+            'withdrawal_status' => 'Withdrawal Status',
+        ];
+        $fieldLabel = $labels[$field] ?? $field;
+        $message = "{$fieldLabel} for {$member->memberid} has been updated to {$nextStatus}.";
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'id' => $member->id,
+                'memberid' => $member->memberid,
+                'field' => $field,
+                'new_status' => $nextStatus,
+                'message' => $message,
+            ]);
+        }
+
+        session()->flash($nextStatus === 'Active' ? 'statusAct' : 'statusDeact', $message);
+
+        return redirect()->back();
+    }
+
+    /**
+     * Bulk update Deposit, Withdrawal, or Package status for all members in member_details.
+     */
+    public function bulkUpdateIbMemberStatus(Request $request)
+    {
+        $validated = $request->validate([
+            'field' => 'required|string|in:deposit_status,withdrawal_status,package_status',
+            'status' => 'required|string|in:Active,Deactive',
+        ]);
+
+        $field = $validated['field'];
+        $targetStatus = $validated['status'];
+
+        MemberDetail::query()->update([$field => $targetStatus]);
+        $totalMembers = MemberDetail::count();
+
+        $labels = [
+            'deposit_status' => 'Deposit Status',
+            'withdrawal_status' => 'Withdrawal Status',
+            'package_status' => 'Package Status',
+        ];
+        $fieldLabel = $labels[$field] ?? $field;
+        $message = "{$fieldLabel} for all {$totalMembers} members has been updated to {$targetStatus}.";
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'field' => $field,
+                'new_status' => $targetStatus,
+                'total_count' => $totalMembers,
+                'message' => $message,
+            ]);
+        }
+
+        session()->flash($targetStatus === 'Active' ? 'statusAct' : 'statusDeact', $message);
+
+        return redirect()->back();
+    }
+
+    /**
+     * Display IB Section -> Withdrawal Setting page for dynamic withdrawal charges (%).
+     */
+    public function ibWithdrawalSettings()
+    {
+        $distribution = PackageDistribution::getActiveSetting();
+        $withdrawalCharge = (float) ($distribution->withdrawal_charge ?? 0.00);
+        $tradingWithdrawalCharge = (float) ($distribution->trading_withdrawal_charge ?? 0.00);
+        $logs = AdminSettingLog::where('table_name', 'package_distributions')
+            ->whereIn('field_name', ['withdrawal_charge', 'trading_withdrawal_charge'])
+            ->orderBy('created_at', 'desc')
+            ->limit(15)
+            ->get();
+
+        return view('admin.ib.withdrawal-settings', compact('distribution', 'withdrawalCharge', 'tradingWithdrawalCharge', 'logs'));
+    }
+
+    /**
+     * Save or update dynamic withdrawal charge percentages.
+     */
+    public function saveIbWithdrawalSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'withdrawal_charge' => 'required|numeric|min:0|max:100',
+            'trading_withdrawal_charge' => 'required|numeric|min:0|max:100',
+        ], [
+            'withdrawal_charge.required' => 'Please enter Main/Income Wallet withdrawal charges (%).',
+            'withdrawal_charge.numeric' => 'Main/Income Wallet withdrawal charges must be a valid number.',
+            'withdrawal_charge.min' => 'Main/Income Wallet withdrawal charges cannot be negative.',
+            'withdrawal_charge.max' => 'Main/Income Wallet withdrawal charges cannot exceed 100%.',
+            'trading_withdrawal_charge.required' => 'Please enter Trading Wallet withdrawal charges (%).',
+            'trading_withdrawal_charge.numeric' => 'Trading Wallet withdrawal charges must be a valid number.',
+            'trading_withdrawal_charge.min' => 'Trading Wallet withdrawal charges cannot be negative.',
+            'trading_withdrawal_charge.max' => 'Trading Wallet withdrawal charges cannot exceed 100%.',
+        ]);
+
+        $distribution = PackageDistribution::getActiveSetting();
+        $oldCharge = (float) ($distribution->withdrawal_charge ?? 0.00);
+        $oldTradingCharge = (float) ($distribution->trading_withdrawal_charge ?? 0.00);
+        $newCharge = round((float) $validated['withdrawal_charge'], 2);
+        $newTradingCharge = round((float) $validated['trading_withdrawal_charge'], 2);
+
+        $distribution->withdrawal_charge = $newCharge;
+        $distribution->trading_withdrawal_charge = $newTradingCharge;
+
+        AdminSettingLog::logChanges(
+            'package_distributions',
+            [
+                'withdrawal_charge' => $oldCharge,
+                'trading_withdrawal_charge' => $oldTradingCharge,
+            ],
+            [
+                'withdrawal_charge' => $newCharge,
+                'trading_withdrawal_charge' => $newTradingCharge,
+            ],
+            'admin',
+            $request->ip()
+        );
+
+        $distribution->save();
+
+        session()->flash('successMsg', 'Withdrawal charge settings updated successfully.');
+
+        return redirect()->route('admin.ib.withdrawalSettings');
+    }
+
+    /**
+     * Display IB Section -> IB Income Settings page for dynamic 10-level rates.
+     */
+    public function ibIncomeSettings()
+    {
+        $setting = IbRate::getActiveSetting();
+        $logs = AdminSettingLog::where('table_name', 'ib_rates')
+            ->orderBy('created_at', 'desc')
+            ->limit(20)
+            ->get();
+
+        return view('admin.ib.income-settings', compact('setting', 'logs'));
+    }
+
+    /**
+     * Save or update dynamic 10-level IB rates in ib_rates table.
+     */
+    public function saveIbIncomeSettings(Request $request)
+    {
+        $rules = [];
+        $messages = [];
+        for ($i = 1; $i <= 10; $i++) {
+            $rules["level_{$i}"] = 'required|numeric|min:0|max:100';
+            $messages["level_{$i}.required"] = "Please enter Level-{$i} Rate (%).";
+            $messages["level_{$i}.numeric"] = "Level-{$i} Rate must be a valid number.";
+            $messages["level_{$i}.min"] = "Level-{$i} Rate cannot be negative.";
+            $messages["level_{$i}.max"] = "Level-{$i} Rate cannot exceed 100%.";
+        }
+
+        $validated = $request->validate($rules, $messages);
+
+        $setting = IbRate::getActiveSetting();
+        $oldData = [];
+        $newData = [];
+
+        for ($i = 1; $i <= 10; $i++) {
+            $field = "level_{$i}";
+            $oldData[$field] = (float) ($setting->{$field} ?? 0.00);
+            $newVal = round((float) $validated[$field], 2);
+            $setting->{$field} = $newVal;
+            $newData[$field] = $newVal;
+        }
+
+        AdminSettingLog::logChanges(
+            'ib_rates',
+            $oldData,
+            $newData,
+            'admin',
+            $request->ip()
+        );
+
+        $setting->save();
+
+        session()->flash('successMsg', 'IB Income Settings saved successfully.');
+
+        return redirect()->route('admin.ib.incomeSettings');
     }
 
     public function updateDetails(Request $request)
@@ -1472,6 +1705,38 @@ class AdminController extends Controller
         return view('admin.income.roi-incomes')->with($result);
     }
 
+    /**
+     * Toggle Monthly Trading Profit action_status (Pending <-> Submitted).
+     */
+    public function toggleMonthlyTradingProfitAction(Request $request)
+    {
+        $validated = $request->validate([
+            'id' => 'required|integer|exists:staking_incomes,id',
+        ]);
+
+        $income = StakingIncome::findOrFail($validated['id']);
+        $currentAction = ($income->action_status ?? 'Pending') === 'Submitted' ? 'Submitted' : 'Pending';
+        $nextAction = $currentAction === 'Pending' ? 'Submitted' : 'Pending';
+
+        $income->action_status = $nextAction;
+        $income->save();
+
+        $message = "Action status for {$income->memberid} has been updated to {$nextAction}.";
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'status' => true,
+                'id' => $income->id,
+                'new_action' => $nextAction,
+                'message' => $message,
+            ]);
+        }
+
+        session()->flash('wMessage', $message);
+
+        return redirect()->back();
+    }
+
     public function stakingIncomes(Request $request)
     {
         $memberId = trim((string) $request->query('member_id', ''));
@@ -1690,6 +1955,28 @@ class AdminController extends Controller
         ]);
 
         return view('admin.income.hero-rewards')->with($result);
+    }
+
+    public function ibIncomes(Request $request)
+    {
+        $memberId = trim((string) $request->query('member_id', ''));
+        $query = IbIncome::query();
+        if ($memberId !== '') {
+            $query->where('memberid', $memberId);
+        }
+        $filterMeta = $this->applyAdminDateFilter($query, $request, 'created_at', ['created_at' => 'created_at']);
+        if ($memberId !== '') {
+            $filterMeta['filterActive'] = true;
+            $filterMeta['filterSummary'] = 'Member: ' . $memberId . (! empty($filterMeta['filterSummary']) ? ' | ' . $filterMeta['filterSummary'] : '');
+        }
+        $result = array_merge($filterMeta, [
+            'data' => $query->orderby('created_at', 'desc')->get(),
+            'pageTitle' => 'IB Income',
+            'action' => url('hdgteyusjasget/income/ib-income'),
+            'showMemberIdFilter' => true,
+        ]);
+
+        return view('admin.income.ib-incomes')->with($result);
     }
 
     public function partnershipInc(Request $request)

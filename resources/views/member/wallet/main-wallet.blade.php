@@ -82,14 +82,25 @@
                                     @enderror
                                 </div>
 
-                                {{-- <div class="alert alert-warning mt-3 mb-0" role="alert">
-                                    <strong>Note:</strong>
-                                    Income Wallet withdrawal has 15% service charge deduction.
-                                </div> --}}
+                                @php
+                                    $isWithdrawalActive = ($data->withdrawal_status ?? 'Active') === 'Active';
+                                    $chargePercent = (float) ($withdrawalChargePercent ?? 0);
+                                @endphp
+                                <div class="alert alert-warning mt-3 mb-0" role="alert" id="withdrawalChargeNotice">
+                                    <strong>Withdrawal Charges:</strong>
+                                    <span id="withdrawalChargeRateLabel">{{ number_format($chargePercent, 2) }}%</span>
+                                    <span id="withdrawalChargeLivePreview" class="d-block mt-1" style="display: none !important;"></span>
+                                </div>
+                                @if (! $isWithdrawalActive)
+                                    <div class="alert alert-danger mt-3 mb-0" role="alert">
+                                        <strong>Notice:</strong> Withdrawal is currently deactivated for your account. Please contact admin.
+                                    </div>
+                                @endif
                                 <div class="mb-3">
                                    
                                     <button type="submit"
-                                        class="btn btn-primary btn-rounded  btn-block mt-3 mb-4 float-end withdraw_btn subBtn">Withdraw Now</button>
+                                        class="btn btn-primary btn-rounded  btn-block mt-3 mb-4 float-end withdraw_btn subBtn"
+                                        @if (! $isWithdrawalActive) disabled style="opacity: 0.55; cursor: not-allowed;" @endif>Withdraw Now</button>
                                     <div class="text-center">
                                         <span id="wMesg" class="text-danger text-center"></span>
                                     </div>
@@ -119,6 +130,30 @@
 
             walletType.addEventListener('change', updateAmountSymbol);
             updateAmountSymbol();
+        })();
+
+        (function() {
+            const amountInput = document.getElementById('withAmount');
+            const previewEl = document.getElementById('withdrawalChargeLivePreview');
+            const chargePercent = {{ (float) ($withdrawalChargePercent ?? 0) }};
+
+            if (!amountInput || !previewEl) return;
+
+            function updateChargePreview() {
+                const amount = parseFloat(amountInput.value);
+                if (!amount || isNaN(amount) || amount <= 0) {
+                    previewEl.style.setProperty('display', 'none', 'important');
+                    previewEl.textContent = '';
+                    return;
+                }
+
+                const fee = (amount * chargePercent) / 100;
+                const net = Math.max(0, amount - fee);
+                previewEl.style.setProperty('display', 'block', 'important');
+                previewEl.textContent = 'Charge: $' + fee.toFixed(2) + ' | Net Payable: $' + net.toFixed(2);
+            }
+
+            amountInput.addEventListener('input', updateChargePreview);
         })();
     </script>
 

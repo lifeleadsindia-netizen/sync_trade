@@ -198,12 +198,22 @@
                                 </div>
 
                                 {{-- Footer Actions --}}
+                                @php
+                                    $isPackageActive = ($data->package_status ?? 'Active') === 'Active';
+                                @endphp
+                                @if (! $isPackageActive)
+                                    <div class="alert alert-danger mt-3 mb-0" role="alert"
+                                        style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #FCA5A5; border-radius: 12px;">
+                                        <i class="fa-solid fa-ban me-2"></i>Package creation is currently deactivated for your account. Please contact admin.
+                                    </div>
+                                @endif
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4 pt-2"
                                     style="border-top: 1px solid rgba(255,255,255,0.06);">
                                     <span class="sk-secure-txt">
                                         <i class="fa-solid fa-shield-halved"></i> Internal Fund Wallet Transaction
                                     </span>
-                                    <button type="submit" class="btn staking-btn" id="submitStakingBtn">
+                                    <button type="submit" class="btn staking-btn" id="submitStakingBtn"
+                                        @if (! $isPackageActive) disabled style="opacity: 0.55; cursor: not-allowed;" @endif>
                                         <i class="fa-solid fa-bolt me-2"></i>Create Trading
                                     </button>
                                 </div>

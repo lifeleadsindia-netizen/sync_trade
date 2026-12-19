@@ -14,6 +14,10 @@ class StakingIncome extends Model
 
     protected $guarded = [];
 
+    protected $attributes = [
+        'action_status' => 'Pending',
+    ];
+
     protected $casts = [
         'total_investment' => 'float',
         'rate' => 'float',

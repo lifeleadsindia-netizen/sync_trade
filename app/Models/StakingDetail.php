@@ -16,6 +16,10 @@ class StakingDetail extends Model
 
     protected $guarded = [];
 
+    protected $attributes = [
+        'ib_status' => 0,
+    ];
+
     /**
      * Relationship to the member.
      */

@@ -21,6 +21,7 @@ Artisan::command('inspire', function () {
 
 Schedule::command('app:daily-income-dis')->daily();
 Schedule::command('app:team-trading-profit')->everyFiveMinutes();
+Schedule::command('app:ib-income')->everyFiveMinutes();
 Schedule::command('app:daily-team-investment-share')->daily();
 Schedule::command('app:hero-of-the-month-dis')->monthlyOn(1, '00:05');
 Schedule::command('app:monthly-direct-biz-update')->monthlyOn(1, '00:05');

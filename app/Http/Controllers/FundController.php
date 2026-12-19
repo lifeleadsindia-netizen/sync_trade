@@ -73,6 +73,20 @@ class FundController extends Controller
         $txnid = trim((string) $request->input('txnid'));
         $memberid = trim((string) $request->input('memberid'));
 
+        $memberCheck = MemberDetail::where('memberid', $memberid)->first();
+        if ($memberCheck && ! $memberCheck->isDepositActive()) {
+            $msg = 'Deposit is currently deactivated for your account. Please contact admin.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => $msg,
+                ], 403);
+            }
+            session()->flash('FailedMsg', $msg);
+
+            return redirect()->back();
+        }
+
         // Check for duplicate transaction ID to prevent double-crediting
         $alreadyProcessed = ImportFund::where('txnid', $txnid)->exists();
 
@@ -102,6 +116,9 @@ class FundController extends Controller
                 $member = MemberDetail::where('memberid', $memberid)->lockForUpdate()->first();
                 if (! $member) {
                     throw new \InvalidArgumentException('Invalid Member ID.');
+                }
+                if (! $member->isDepositActive()) {
+                    throw new \InvalidArgumentException('Deposit is currently deactivated for your account. Please contact admin.');
                 }
 
                 // 1. Create Deposit Record

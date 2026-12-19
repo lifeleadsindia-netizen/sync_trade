@@ -54,10 +54,10 @@
                                         <th>{{ __('Member ID') }}</th>
                                         <th>{{ __('Name') }}</th>
                                         <th>{{ __('Direct Business') }}</th>
-                                        <th>{{ __('Total Pool Turnover') }}</th>
-                                        <th>{{ __('Pool Share') }}</th>
+                                        <th>{{ __('Monthly Total Biz') }}</th>
+                                        <th>{{ __('Rate') }}</th>
+                                        <th>{{ __('Total Members') }}</th>
                                         <th>{{ __('Prize Amount') }}</th>
-                                        <th>{{ __('Rank') }}</th>
                                         <th>{{ __('Status') }}</th>
                                     </tr>
                                 </thead>
@@ -70,10 +70,10 @@
                                             <td><strong>{{ $list['memberid'] }}</strong></td>
                                             <td>{{ $list['member_name'] ?? getName($list['memberid']) }}</td>
                                             <td>$ {{ number_format((float) ($list['direct_business'] ?? 0), 2) }}</td>
-                                            <td>$ {{ number_format((float) ($list['total_pool'] ?? $list['total_pool_business'] ?? 0), 2) }}</td>
-                                            <td>{{ number_format((float) ($list['pool_percentage'] ?? $list['pool_rate'] ?? 2.0), 1) }}%</td>
-                                            <td><strong class="text-success" style="font-size: 15px;">$ {{ number_format((float) ($list['prize_amount'] ?? 0), 2) }}</strong></td>
-                                            <td><span class="badge badge-warning text-dark font-weight-bold">#{{ $list['rank'] ?? 1 }} Hero</span></td>
+                                            <td>$ {{ number_format((float) ($list['mon_total_biz'] ?? 0), 2) }}</td>
+                                            <td>{{ number_format((float) (2.0), 1) }}%</td>
+                                            <td>{{ $list['total_members'] }}</td>
+                                            <td><strong class="text-success" style="font-size: 15px;">$ {{ number_format((float) ($list['amount'] ?? 0), 2) }}</strong></td>
                                             <td>
                                                 @if ($list['status'] == 'Paid')
                                                     <label class="badge badge-success">{{ $list['status'] }}</label>

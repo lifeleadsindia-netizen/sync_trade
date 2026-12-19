@@ -42,6 +42,19 @@ class InvestmentController extends Controller
             return redirect()->back();
         }
 
+        if (! $member->isPackageActive()) {
+            $msg = 'Package creation is currently deactivated for your account. Please contact admin.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => $msg,
+                ], 403);
+            }
+            session()->flash('failedMsg', $msg);
+
+            return redirect()->back();
+        }
+
         $sponsorid = $member->sponsorid;
 
         if ($package === 'Package1') {
@@ -121,6 +134,7 @@ class InvestmentController extends Controller
 
         sponsorBizUpdate($sponsorid, $amount);
         directIncome($sponsorid, $memberid, $member->name, $amount);
+        team_biz_update($sponsorid, $amount);
         session()->flash('successMsg', 'Staking package has been created successfully.');
 
         return redirect()->back();

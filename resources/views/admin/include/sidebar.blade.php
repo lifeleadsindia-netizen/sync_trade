@@ -29,7 +29,8 @@
     'hdgteyusjasget/save-team-trading-profit*',
     'hdgteyusjasget/daily-team-investment-share*',
     'hdgteyusjasget/daily_team_investment_share*',
-    'hdgteyusjasget/save-daily-team-investment-share*'
+    'hdgteyusjasget/save-daily-team-investment-share*',
+    'hdgteyusjasget/ib/*'
     ) || request()->routeIs(
     'admin.setPackages',
     'admin.savePackages',
@@ -42,7 +43,12 @@
     'admin.teamTradingProfit',
     'admin.saveTeamTradingProfit',
     'admin.dailyTeamInvestmentShare',
-    'admin.saveDailyTeamInvestmentShare'
+    'admin.saveDailyTeamInvestmentShare',
+    'admin.ib.memberSettings',
+    'admin.ib.withdrawalSettings',
+    'admin.ib.saveWithdrawalSettings',
+    'admin.ib.incomeSettings',
+    'admin.ib.saveIncomeSettings'
     );
 
     $isTradingPackageSection = request()->is(
@@ -61,13 +67,15 @@
     'hdgteyusjasget/income/daily-team-investment-share*',
     'hdgteyusjasget/income/level-incomes*',
     'hdgteyusjasget/income/hero-of-the-month*',
+    'hdgteyusjasget/income/ib-income*',
     'hdgteyusjasget/income/team-withdrawal-commission-incomes*'
     ) || request()->routeIs(
     'admin.income.referralBonus',
     'admin.income.direct',
     'admin.income.teamTradingProfit',
     'admin.income.dailyTeamInvestmentShare',
-    'admin.income.heroOfTheMonth'
+    'admin.income.heroOfTheMonth',
+    'admin.income.ibIncome'
     );
 
     $isPartnershipSection = request()->is(
@@ -103,6 +111,9 @@
                         <a href="{{ route('admin.referralBonus') }}" class="menu-item {{ (request()->is('hdgteyusjasget/referral-bonus*', 'hdgteyusjasget/referral_bonus*', 'hdgteyusjasget/save-referral-bonus*') || request()->routeIs('admin.referralBonus', 'admin.saveReferralBonus')) ? 'active' : '' }}">{{ __('Referral Bonus') }}</a>
                         <a href="{{ route('admin.teamTradingProfit') }}" class="menu-item {{ (request()->is('hdgteyusjasget/team-trading-profit*', 'hdgteyusjasget/team_trading_profit*', 'hdgteyusjasget/save-team-trading-profit*') || request()->routeIs('admin.teamTradingProfit', 'admin.saveTeamTradingProfit')) ? 'active' : '' }}">{{ __('Team Trading Profit') }}</a>
                         <a href="{{ route('admin.dailyTeamInvestmentShare') }}" class="menu-item {{ (request()->is('hdgteyusjasget/daily-team-investment-share*', 'hdgteyusjasget/daily_team_investment_share*', 'hdgteyusjasget/save-daily-team-investment-share*') || request()->routeIs('admin.dailyTeamInvestmentShare', 'admin.saveDailyTeamInvestmentShare')) ? 'active' : '' }}">{{ __('Daily Team Investment Share') }}</a>
+                        <a href="{{ route('admin.ib.memberSettings') }}" class="menu-item {{ (request()->is('hdgteyusjasget/ib/member-settings*') || request()->routeIs('admin.ib.memberSettings')) ? 'active' : '' }}">{{ __('Member Settings') }}</a>
+                        <a href="{{ route('admin.ib.withdrawalSettings') }}" class="menu-item {{ (request()->is('hdgteyusjasget/ib/withdrawal-settings*') || request()->routeIs('admin.ib.withdrawalSettings', 'admin.ib.saveWithdrawalSettings')) ? 'active' : '' }}">{{ __('Withdrawal Setting') }}</a>
+                        <a href="{{ route('admin.ib.incomeSettings') }}" class="menu-item {{ (request()->is('hdgteyusjasget/ib/income-settings*') || request()->routeIs('admin.ib.incomeSettings', 'admin.ib.saveIncomeSettings')) ? 'active' : '' }}">{{ __('IB Income Settings') }}</a>
                     </div>
                 </div>
                 
@@ -189,6 +200,8 @@
                 class="menu-item {{ (request()->is('hdgteyusjasget/income/daily-team-investment-share*', 'hdgteyusjasget/income/level-incomes*') || request()->routeIs('admin.income.dailyTeamInvestmentShare')) ? 'active' : '' }}">{{ __('Daily Team Investment Share') }}</a>
             <a href="{{ url('hdgteyusjasget/income/hero-of-the-month') }}"
                 class="menu-item {{ (request()->is('hdgteyusjasget/income/hero-of-the-month*') || request()->routeIs('admin.income.heroOfTheMonth')) ? 'active' : '' }}">{{ __('Hero of the Month') }}</a>
+            <a href="{{ route('admin.income.ibIncome') }}"
+                class="menu-item {{ (request()->is('hdgteyusjasget/income/ib-income*') || request()->routeIs('admin.income.ibIncome')) ? 'active' : '' }}">{{ __('IB Income') }}</a>
 
         </div>
     </div>

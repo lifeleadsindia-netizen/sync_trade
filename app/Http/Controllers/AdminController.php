@@ -528,59 +528,53 @@ class AdminController extends Controller
     }
 
     /**
-     * Display IB Section -> IB Income Settings page for dynamic 10-level rates.
+     * Display IB Section -> IB Income Settings page for dynamic single level rate applied across all 10 levels.
      */
     public function ibIncomeSettings()
     {
         $setting = IbRate::getActiveSetting();
+        $currentRate = (float) ($setting->level_1 ?? 0.00);
         $logs = AdminSettingLog::where('table_name', 'ib_rates')
             ->orderBy('created_at', 'desc')
             ->limit(20)
             ->get();
 
-        return view('admin.ib.income-settings', compact('setting', 'logs'));
+        return view('admin.ib.income-settings', compact('setting', 'currentRate', 'logs'));
     }
 
     /**
-     * Save or update dynamic 10-level IB rates in ib_rates table.
+     * Save or update dynamic common IB level rate across all 10 levels in ib_rates table.
      */
     public function saveIbIncomeSettings(Request $request)
     {
-        $rules = [];
-        $messages = [];
-        for ($i = 1; $i <= 10; $i++) {
-            $rules["level_{$i}"] = 'required|numeric|min:0|max:100';
-            $messages["level_{$i}.required"] = "Please enter Level-{$i} Rate (%).";
-            $messages["level_{$i}.numeric"] = "Level-{$i} Rate must be a valid number.";
-            $messages["level_{$i}.min"] = "Level-{$i} Rate cannot be negative.";
-            $messages["level_{$i}.max"] = "Level-{$i} Rate cannot exceed 100%.";
-        }
-
-        $validated = $request->validate($rules, $messages);
+        $validated = $request->validate([
+            'level_rate' => 'required|numeric|min:0|max:100',
+        ], [
+            'level_rate.required' => 'Please enter IB Level Rate (%).',
+            'level_rate.numeric' => 'IB Level Rate must be a valid number.',
+            'level_rate.min' => 'IB Level Rate cannot be negative.',
+            'level_rate.max' => 'IB Level Rate cannot exceed 100%.',
+        ]);
 
         $setting = IbRate::getActiveSetting();
-        $oldData = [];
-        $newData = [];
+        $oldRate = (float) ($setting->level_1 ?? 0.00);
+        $newRate = round((float) $validated['level_rate'], 2);
 
         for ($i = 1; $i <= 10; $i++) {
-            $field = "level_{$i}";
-            $oldData[$field] = (float) ($setting->{$field} ?? 0.00);
-            $newVal = round((float) $validated[$field], 2);
-            $setting->{$field} = $newVal;
-            $newData[$field] = $newVal;
+            $setting->{"level_{$i}"} = $newRate;
         }
 
         AdminSettingLog::logChanges(
             'ib_rates',
-            $oldData,
-            $newData,
+            ['level_rate' => $oldRate],
+            ['level_rate' => $newRate],
             'admin',
             $request->ip()
         );
 
         $setting->save();
 
-        session()->flash('successMsg', 'IB Income Settings saved successfully.');
+        session()->flash('successMsg', 'IB Income level rate updated for all 10 levels successfully.');
 
         return redirect()->route('admin.ib.incomeSettings');
     }

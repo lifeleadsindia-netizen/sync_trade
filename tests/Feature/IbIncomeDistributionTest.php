@@ -71,31 +71,21 @@ class IbIncomeDistributionTest extends TestCase
         ]);
     }
 
-    public function test_ib_income_distributes_5_percent_using_dynamic_ib_rates_across_10_levels(): void
+    public function test_ib_income_distributes_directly_using_common_level_rate_across_10_active_ib_levels(): void
     {
-        $levelRates = [
-            1 => 20.00, // 20% of $50 = $10.00
-            2 => 15.00, // 15% of $50 = $7.50
-            3 => 15.00, // skipped because Level 3 ib_status = Deactive
-            4 => 10.00, // 10% of $50 = $5.00
-            5 => 10.00,
-            6 => 10.00,
-            7 => 5.00,  // 5% of $50 = $2.50
-            8 => 5.00,
-            9 => 5.00,
-            10 => 5.00,
-        ];
-
+        $commonRate = 2.00; // 2% directly on $package (trade_percentage = 70 => $1.40 per level)
         $ibSetting = IbRate::getActiveSetting();
-        foreach ($levelRates as $lvl => $rate) {
-            $ibSetting->{"level_{$lvl}"} = $rate;
+        for ($lvl = 1; $lvl <= 10; $lvl++) {
+            $ibSetting->{"level_{$lvl}"} = $commonRate;
         }
         $ibSetting->save();
 
-        // Build 11-level upline chain: L11 -> L10 -> ... -> L1 -> Investor
+        // Build 12-member upline chain: U12 -> U11 -> ... -> U1 -> Investor
+        // U3 has ib_status = Deactive, so it is skipped without consuming a level:
+        // Paid levels 1..10 go to U1, U2, U4..U11; U12 (11th active IB) gets 0.
         $sponsors = [];
         $prevSponsorId = 'Root';
-        for ($lvl = 11; $lvl >= 1; $lvl--) {
+        for ($lvl = 12; $lvl >= 1; $lvl--) {
             $ibStatus = ($lvl === 3) ? 'Deactive' : 'Active';
             $m = $this->createMember("IBL{$lvl}_", $prevSponsorId, 'Active', $ibStatus);
             $sponsors[$lvl] = $m;
@@ -104,7 +94,7 @@ class IbIncomeDistributionTest extends TestCase
 
         $investor = $this->createMember('IBINV_', $sponsors[1]->memberid);
 
-        // 1. Deactive package with default ib_status = 0 -> $1000 * 5% = $50 pool
+        // 1. Deactive package with default ib_status = 0 -> trade_percentage = 70 * 2% = $1.40 per active IB level
         $deactivePackage = StakingDetail::create([
             'memberid' => $investor->memberid,
             'invest_date' => now(),
@@ -138,54 +128,62 @@ class IbIncomeDistributionTest extends TestCase
         $controller = new TempController;
         $controller->ibIncome();
 
-        // Levels 1..10 (except Level 3 where ib_status=Deactive) receive exact ib_rates % of $50
-        for ($lvl = 1; $lvl <= 10; $lvl++) {
-            $expected = ($lvl === 3) ? 0.00 : round((50.00 * $levelRates[$lvl]) / 100, 4);
-            $this->assertEquals($expected, (float) $sponsors[$lvl]->fresh()->wallet, "Level {$lvl} wallet mismatch");
+        $expectedPerLevel = round((70.00 * $commonRate) / 100, 4); // 1.4000
+
+        // U1, U2 get Level 1, 2; U3 is Deactive (0.00); U4..U11 get Level 3..10
+        $expectedPaidLevels = [
+            1 => 1,
+            2 => 2,
+            4 => 3,
+            5 => 4,
+            6 => 5,
+            7 => 6,
+            8 => 7,
+            9 => 8,
+            10 => 9,
+            11 => 10,
+        ];
+
+        foreach ($expectedPaidLevels as $uplineIdx => $ibLevel) {
+            $this->assertEquals($expectedPerLevel, (float) $sponsors[$uplineIdx]->fresh()->wallet, "Upline U{$uplineIdx} (Level {$ibLevel}) wallet mismatch");
+            $this->assertDatabaseHas('ib_incomes', [
+                'staking_id' => $deactivePackage->id,
+                'memberid' => $sponsors[$uplineIdx]->memberid,
+                'level' => $ibLevel,
+                'level_id' => $investor->memberid,
+                'name' => $investor->name,
+                'package' => 70.00,
+                'ib_pool' => 0.00,
+                'rate' => $commonRate,
+                'amount' => $expectedPerLevel,
+                'status' => 'Paid',
+            ]);
         }
 
-        // Level 11 must receive nothing
-        $this->assertEquals(0.00, (float) $sponsors[11]->fresh()->wallet);
+        // U3 (ib_status = Deactive) must receive nothing
+        $this->assertEquals(0.00, (float) $sponsors[3]->fresh()->wallet);
+        $this->assertDatabaseMissing('ib_incomes', [
+            'staking_id' => $deactivePackage->id,
+            'memberid' => $sponsors[3]->memberid,
+        ]);
 
-        // Wallet transfer recorded for IB Income
+        // U12 (11th active IB member) must receive nothing
+        $this->assertEquals(0.00, (float) $sponsors[12]->fresh()->wallet);
+        $this->assertDatabaseMissing('ib_incomes', [
+            'staking_id' => $deactivePackage->id,
+            'memberid' => $sponsors[12]->memberid,
+        ]);
+
+        // Wallet transfers recorded for paid IB levels
         $this->assertDatabaseHas('wallet_transfers', [
             'memberid' => $sponsors[1]->memberid,
             'walletType' => 'IB Income',
-            'debit' => 10.00,
+            'debit' => $expectedPerLevel,
         ]);
         $this->assertDatabaseHas('wallet_transfers', [
-            'memberid' => $sponsors[2]->memberid,
-            'walletType' => 'IB Income',
-            'debit' => 7.50,
-        ]);
-
-        // IB Income rows created in ib_incomes table for distributed levels (excluding Deactive Level 3)
-        for ($lvl = 1; $lvl <= 10; $lvl++) {
-            if ($lvl === 3) {
-                $this->assertDatabaseMissing('ib_incomes', [
-                    'staking_id' => $deactivePackage->id,
-                    'memberid' => $sponsors[$lvl]->memberid,
-                    'level' => $lvl,
-                ]);
-            } else {
-                $expected = round((50.00 * $levelRates[$lvl]) / 100, 4);
-                $this->assertDatabaseHas('ib_incomes', [
-                    'staking_id' => $deactivePackage->id,
-                    'memberid' => $sponsors[$lvl]->memberid,
-                    'level' => $lvl,
-                    'level_id' => $investor->memberid,
-                    'name' => $investor->name,
-                    'package' => 1000.00,
-                    'ib_pool' => 50.00,
-                    'rate' => $levelRates[$lvl],
-                    'amount' => $expected,
-                    'status' => 'Paid',
-                ]);
-            }
-        }
-        $this->assertDatabaseMissing('ib_incomes', [
-            'staking_id' => $deactivePackage->id,
             'memberid' => $sponsors[11]->memberid,
+            'walletType' => 'IB Income',
+            'debit' => $expectedPerLevel,
         ]);
 
         // Deactive package ib_status becomes 1; Active package stays 0
@@ -194,16 +192,15 @@ class IbIncomeDistributionTest extends TestCase
 
         // Running ibIncome() again must not double-credit or duplicate ib_incomes rows
         $controller->ibIncome();
-        $this->assertEquals(10.00, (float) $sponsors[1]->fresh()->wallet);
-        $this->assertEquals(9, IbIncome::where('staking_id', $deactivePackage->id)->count());
+        $this->assertEquals($expectedPerLevel, (float) $sponsors[1]->fresh()->wallet);
+        $this->assertEquals(10, IbIncome::where('staking_id', $deactivePackage->id)->count());
     }
 
     public function test_ib_income_command_and_admin_member_pages_work(): void
     {
         $ibSetting = IbRate::getActiveSetting();
-        $ibSetting->level_1 = 40.00;
-        for ($i = 2; $i <= 10; $i++) {
-            $ibSetting->{"level_{$i}"} = 0.00;
+        for ($i = 1; $i <= 10; $i++) {
+            $ibSetting->{"level_{$i}"} = 5.00;
         }
         $ibSetting->save();
 
@@ -213,9 +210,9 @@ class IbIncomeDistributionTest extends TestCase
         $deactivePackage = StakingDetail::create([
             'memberid' => $investor->memberid,
             'invest_date' => now(),
-            'invest_amount' => 200.00, // 5% pool = $10, 40% level_1 = $4.00
+            'invest_amount' => 200.00,
             'package' => 'Package1',
-            'trade_percentage' => 70,
+            'trade_percentage' => 80, // 80 * 5.00% = $4.00
             'trading_wallet_amount' => 140,
             'txnid' => 'STK/IBCMD'.rand(1000, 9999),
             'order_id' => 'ODIBC'.rand(1000, 9999),
@@ -231,9 +228,9 @@ class IbIncomeDistributionTest extends TestCase
             'memberid' => $sponsor->memberid,
             'level' => 1,
             'level_id' => $investor->memberid,
-            'package' => 200.00,
-            'ib_pool' => 10.00,
-            'rate' => 40.00,
+            'package' => 80.00,
+            'ib_pool' => 0.00,
+            'rate' => 5.00,
             'amount' => 4.00,
             'status' => 'Paid',
         ]);
@@ -258,6 +255,6 @@ class IbIncomeDistributionTest extends TestCase
         $memberResponse->assertSee('IB Income');
         $memberResponse->assertSee($sponsor->memberid);
         $memberResponse->assertSee($investor->memberid);
-        $memberResponse->assertSee('40.00%');
+        $memberResponse->assertSee('5.00%');
     }
 }

@@ -12,7 +12,7 @@
                         <i class="ik ik-layers bg-blue"></i>
                         <div class="d-inline">
                             <h5>{{ __('IB Income') }}</h5>
-                            <span>{{ __('IB Income (L1–L10) distribution records on deactivated packages') }}</span>
+                            <span>{{ __('IB Income distribution records across 10 active IB levels on deactivated packages') }}</span>
                         </div>
                     </div>
                 </div>

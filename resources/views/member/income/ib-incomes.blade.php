@@ -9,7 +9,7 @@
             <div class="inc-hero">
                 <div class="inc-eyebrow">Income Section</div>
                 <h1><i class="fa-solid fa-layer-group me-2"></i>IB Income</h1>
-                <p>IB Income distributed across 10 levels on deactivated packages according to configured IB level rates.</p>
+                <p>IB Income distributed across 10 active IB levels on deactivated packages at the configured dynamic IB level rate.</p>
             </div>
 
             <div class="inc-card">
@@ -17,7 +17,7 @@
                     <div class="inc-header-icon"><i class="fa-solid fa-sitemap"></i></div>
                     <div>
                         <div class="inc-header-title">IB Income History</div>
-                        <div class="inc-header-sub">IB commissions earned from your downline team across 10 levels</div>
+                        <div class="inc-header-sub">IB commissions earned from your downline team across 10 active IB levels</div>
                     </div>
                 </div>
                 <div class="inc-table-shell">

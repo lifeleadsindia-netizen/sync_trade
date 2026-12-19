@@ -474,7 +474,7 @@ class IbMemberSettingsTest extends TestCase
             ->assertRedirect('/hdgteyusjasget');
 
         $this->post('/hdgteyusjasget/ib/income-settings', [
-            'level_1' => 5,
+            'level_rate' => 5,
         ])->assertRedirect('/hdgteyusjasget');
     }
 
@@ -486,45 +486,41 @@ class IbMemberSettingsTest extends TestCase
         $page->assertStatus(200);
         $page->assertSee('Plan &amp; Income', false);
         $page->assertSee('IB Income Settings');
-        for ($i = 1; $i <= 10; $i++) {
-            $page->assertSee("level_{$i}");
-        }
+        $page->assertSee('Level Rate (%)');
+        $page->assertSee('name="level_rate"', false);
+        $page->assertSee('All 10 Levels');
 
         // Validation check: > 100 should fail
         $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
             ->post(route('admin.ib.saveIncomeSettings'), [
-                'level_1' => 120,
+                'level_rate' => 120,
             ])
-            ->assertSessionHasErrors(['level_1', 'level_2']);
-
-        $payload = [
-            'level_1' => 5.5,
-            'level_2' => 4.25,
-            'level_3' => 3.0,
-            'level_4' => 2.5,
-            'level_5' => 2.0,
-            'level_6' => 1.5,
-            'level_7' => 1.25,
-            'level_8' => 1.0,
-            'level_9' => 0.75,
-            'level_10' => 0.5,
-        ];
+            ->assertSessionHasErrors(['level_rate']);
 
         $save = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
-            ->post(route('admin.ib.saveIncomeSettings'), $payload);
+            ->post(route('admin.ib.saveIncomeSettings'), [
+                'level_rate' => 2.5,
+            ]);
 
         $save->assertRedirect(route('admin.ib.incomeSettings'));
         $save->assertSessionHas('successMsg');
 
-        $this->assertDatabaseHas('ib_rates', $payload);
+        $expectedRow = [];
+        for ($i = 1; $i <= 10; $i++) {
+            $expectedRow["level_{$i}"] = 2.5;
+        }
+        $this->assertDatabaseHas('ib_rates', $expectedRow);
+
+        $this->assertEquals(2.5, IbRate::getCommonLevelRate());
         $rates = IbRate::getLevelRates();
-        $this->assertEquals(5.5, $rates[1]);
-        $this->assertEquals(0.5, $rates[10]);
+        for ($i = 1; $i <= 10; $i++) {
+            $this->assertEquals(2.5, $rates[$i]);
+        }
 
         $this->assertDatabaseHas('admin_setting_logs', [
             'table_name' => 'ib_rates',
-            'field_name' => 'level_1',
-            'new_value' => '5.5',
+            'field_name' => 'level_rate',
+            'new_value' => '2.5',
         ]);
     }
 

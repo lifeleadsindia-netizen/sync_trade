@@ -79,4 +79,14 @@ class IbRate extends Model
 
         return $rates;
     }
+
+    /**
+     * Get the single common IB level rate (%) applied across all 10 active IB levels.
+     */
+    public static function getCommonLevelRate(): float
+    {
+        $setting = static::getActiveSetting();
+
+        return (float) ($setting->level_1 ?? 0.00);
+    }
 }

@@ -3,67 +3,6 @@
 @section('content')
     @push('head')
         <style>
-            .ib-levels-grid {
-                display: grid;
-                grid-template-columns: repeat(5, minmax(0, 1fr));
-                gap: 12px;
-            }
-            @media (max-width: 1199.98px) {
-                .ib-levels-grid {
-                    grid-template-columns: repeat(3, minmax(0, 1fr));
-                }
-            }
-            @media (max-width: 767.98px) {
-                .ib-levels-grid {
-                    grid-template-columns: repeat(2, minmax(0, 1fr));
-                }
-            }
-            @media (max-width: 479.98px) {
-                .ib-levels-grid {
-                    grid-template-columns: 1fr;
-                }
-            }
-            .ib-level-box {
-                background: #f8fafc;
-                border: 1px solid #e2e8f0;
-                border-radius: 8px;
-                padding: 10px 12px;
-                transition: border-color 0.15s ease, box-shadow 0.15s ease;
-            }
-            .ib-level-box:focus-within {
-                border-color: #2563eb;
-                box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
-                background: #ffffff;
-            }
-            .ib-level-top {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                margin-bottom: 6px;
-            }
-            .ib-level-title {
-                font-size: 13px;
-                font-weight: 700;
-                color: #1e293b;
-            }
-            .ib-level-key {
-                font-size: 10.5px;
-                font-weight: 600;
-                color: #2563eb;
-                background: rgba(37, 99, 235, 0.1);
-                padding: 2px 7px;
-                border-radius: 4px;
-            }
-            .ib-level-box .form-control {
-                height: 36px;
-                font-size: 13.5px;
-                padding: 4px 10px;
-            }
-            .ib-level-box .input-group-text {
-                height: 36px;
-                font-size: 12.5px;
-                padding: 4px 10px;
-            }
             .ib-save-btn {
                 display: inline-flex;
                 align-items: center;
@@ -73,7 +12,7 @@
                 min-height: 40px;
                 line-height: 1.25;
                 border-radius: 6px;
-                padding: 9px 24px;
+                padding: 10px 22px;
                 font-weight: 600;
                 font-size: 13.5px;
                 letter-spacing: 0.25px;
@@ -92,8 +31,30 @@
                 box-shadow: 0 5px 14px rgba(37, 99, 235, 0.35);
                 transform: translateY(-1px);
             }
+            .ib-preview-box {
+                background: #f8fafc;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                padding: 14px 16px;
+            }
+            .ib-preview-row {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 7px 0;
+                border-bottom: 1px dashed #cbd5e1;
+                font-size: 13px;
+            }
+            .ib-preview-row:last-child {
+                border-bottom: none;
+                padding-bottom: 0;
+            }
         </style>
     @endpush
+
+    @php
+        $rateVal = old('level_rate', number_format((float) ($currentRate ?? 0.00), 2, '.', ''));
+    @endphp
 
     <div class="container-fluid">
         <div class="page-header mb-3">
@@ -103,7 +64,7 @@
                         <i class="ik ik-layers bg-blue"></i>
                         <div class="d-inline">
                             <h5>{{ __('IB Income Settings') }}</h5>
-                            <span>{{ __('Configure dynamic IB income percentage rates across 10 levels') }}</span>
+                            <span>{{ __('Configure the single dynamic IB level rate (%) applied directly on package amount across 10 active IB levels') }}</span>
                         </div>
                     </div>
                 </div>
@@ -146,66 +107,49 @@
                 @endif
             </div>
 
-            <div class="col-12">
-                <div class="card shadow-sm border-0 mb-3">
-                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center py-3">
-                        <div>
-                            <h3 class="mb-0 font-weight-bold">
-                                <i class="ik ik-sliders mr-2 text-primary"></i>{{ __('IB 10-Level Rates Configuration') }}
-                            </h3>
-                        </div>
-                        <div class="d-flex align-items-center" style="gap: 8px;">
-                            <span class="badge badge-primary px-3 py-1" style="border-radius: 6px; font-size: 12px;">
-                                {{ __('10 Levels') }}
-                            </span>
-                            <span class="badge badge-success px-3 py-1" style="border-radius: 6px; font-size: 12px;">
-                                {{ __('Total:') }} <span id="ibTotalRateDisplay">0.00</span>%
-                            </span>
-                        </div>
+            <div class="col-lg-6 col-md-12 mb-4">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header d-flex flex-wrap justify-content-between align-items-center py-3" style="gap: 8px;">
+                        <h3 class="mb-0 font-weight-bold">
+                            <i class="ik ik-sliders mr-2 text-primary"></i>{{ __('Level Rate (%)') }}
+                        </h3>
+                        <span class="badge badge-primary px-3 py-1" style="border-radius: 6px; font-size: 12px;">
+                            {{ __('Current:') }} <span id="ibCurrentRateBadge">{{ number_format((float) ($currentRate ?? 0.00), 2) }}</span>% ({{ __('All 10 Levels') }})
+                        </span>
                     </div>
 
-                    <div class="card-body py-3">
+                    <div class="card-body">
                         <form action="{{ route('admin.ib.saveIncomeSettings') }}" method="POST" id="ibIncomeSettingsForm">
                             @csrf
 
-                            <div class="ib-levels-grid">
-                                @for ($i = 1; $i <= 10; $i++)
-                                    @php
-                                        $field = "level_{$i}";
-                                        $val = old($field, optional($setting)->{$field} !== null
-                                            ? number_format((float) $setting->{$field}, 2, '.', '')
-                                            : '0.00');
-                                    @endphp
-                                    <div class="ib-level-box">
-                                        <div class="ib-level-top">
-                                            <label for="{{ $field }}" class="ib-level-title mb-0">
-                                                {{ __('Level :num', ['num' => $i]) }}
-                                            </label>
-                                            <span class="ib-level-key">{{ $field }}</span>
-                                        </div>
-                                        <div class="input-group">
-                                            <input type="number"
-                                                step="0.01"
-                                                min="0"
-                                                max="100"
-                                                class="form-control font-weight-bold ib-rate-input @error($field) is-invalid @enderror"
-                                                id="{{ $field }}"
-                                                name="{{ $field }}"
-                                                value="{{ $val }}"
-                                                placeholder="0.00"
-                                                required>
-                                            <div class="input-group-append">
-                                                <span class="input-group-text font-weight-bold bg-light">%</span>
-                                            </div>
-                                        </div>
-                                        @error($field)
-                                            <span class="text-danger small d-block mt-1">{{ $message }}</span>
-                                        @enderror
+                            <div class="form-group mb-3">
+                                <label for="level_rate" class="font-weight-bold text-dark">
+                                    {{ __('Level Rate (%)') }} <span class="text-danger">*</span>
+                                </label>
+                                <div class="input-group">
+                                    <input type="number"
+                                        step="0.01"
+                                        min="0"
+                                        max="100"
+                                        class="form-control font-weight-bold @error('level_rate') is-invalid @enderror"
+                                        id="level_rate"
+                                        name="level_rate"
+                                        value="{{ $rateVal }}"
+                                        placeholder="0.00"
+                                        required>
+                                    <div class="input-group-append">
+                                        <span class="input-group-text font-weight-bold bg-light">%</span>
                                     </div>
-                                @endfor
+                                </div>
+                                @error('level_rate')
+                                    <span class="text-danger small d-block mt-1">{{ $message }}</span>
+                                @enderror
+                                <small class="form-text text-muted mt-2">
+                                    {{ __('This single percentage is applied directly to the deactivated package amount and distributed equally up to 10 upline members whose IB Status is Active (Level 1 to Level 10).') }}
+                                </small>
                             </div>
 
-                            <div class="d-flex justify-content-end align-items-center mt-3 pt-3 border-top">
+                            <div class="pt-2">
                                 <button type="submit" class="btn ib-save-btn" id="btnSaveIbIncomeSettings">
                                     <i class="ik ik-save"></i><span>{{ __('Save IB Income Settings') }}</span>
                                 </button>
@@ -215,8 +159,46 @@
                 </div>
             </div>
 
+            <div class="col-lg-6 col-md-12 mb-4">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header py-3">
+                        <h3 class="mb-0 font-weight-bold">
+                            <i class="ik ik-bar-chart-2 mr-2 text-success"></i>{{ __('Live IB Distribution Preview') }}
+                        </h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group mb-3">
+                            <label for="samplePackageAmount" class="font-weight-bold text-dark">
+                                {{ __('Sample Package Amount ($)') }}
+                            </label>
+                            <div class="input-group">
+                                <div class="input-group-prepend">
+                                    <span class="input-group-text bg-light font-weight-bold">$</span>
+                                </div>
+                                <input type="number" step="0.01" min="0" class="form-control font-weight-bold" id="samplePackageAmount" value="100">
+                            </div>
+                        </div>
+
+                        <div class="ib-preview-box">
+                            <div class="ib-preview-row">
+                                <span class="text-muted">{{ __('Deactivated Package Amount') }}</span>
+                                <strong id="ibPreviewPackage">$100.00</strong>
+                            </div>
+                            <div class="ib-preview-row">
+                                <span class="text-muted">{{ __('Per Active IB Level') }} (<span id="ibPreviewRate">0.00</span>%)</span>
+                                <strong class="text-success" id="ibPreviewPerLevel">$0.0000</strong>
+                            </div>
+                            <div class="ib-preview-row">
+                                <span class="font-weight-bold text-dark">{{ __('Max Total Across 10 Active IB Levels') }}</span>
+                                <strong class="text-primary" id="ibPreviewMaxTotal">$0.0000</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             @if (isset($logs) && $logs->count() > 0)
-                <div class="col-12 mt-2">
+                <div class="col-12 mt-1">
                     <div class="card shadow-sm border-0">
                         <div class="card-header">
                             <h3 class="mb-0 font-weight-bold">{{ __('Recent IB Rate Changes') }}</h3>
@@ -226,7 +208,7 @@
                                 <thead>
                                     <tr>
                                         <th>{{ __('Date') }}</th>
-                                        <th>{{ __('Level') }}</th>
+                                        <th>{{ __('Setting') }}</th>
                                         <th>{{ __('Old Rate (%)') }}</th>
                                         <th>{{ __('New Rate (%)') }}</th>
                                         <th>{{ __('Updated By') }}</th>
@@ -254,27 +236,28 @@
     @push('script')
         <script>
             (function () {
-                const inputs = document.querySelectorAll('.ib-rate-input');
-                const totalEl = document.getElementById('ibTotalRateDisplay');
+                const rateInput = document.getElementById('level_rate');
+                const sampleInput = document.getElementById('samplePackageAmount');
+                const previewPkg = document.getElementById('ibPreviewPackage');
+                const previewRate = document.getElementById('ibPreviewRate');
+                const previewPerLevel = document.getElementById('ibPreviewPerLevel');
+                const previewMaxTotal = document.getElementById('ibPreviewMaxTotal');
 
-                function updateTotal() {
-                    let sum = 0;
-                    inputs.forEach(function (input) {
-                        const val = parseFloat(input.value);
-                        if (!isNaN(val) && val > 0) {
-                            sum += val;
-                        }
-                    });
-                    if (totalEl) {
-                        totalEl.textContent = sum.toFixed(2);
-                    }
+                function updatePreview() {
+                    const rate = Math.max(0, Math.min(100, parseFloat(rateInput ? rateInput.value : 0) || 0));
+                    const pkg = Math.max(0, parseFloat(sampleInput ? sampleInput.value : 0) || 0);
+                    const perLevel = (pkg * rate) / 100;
+                    const maxTotal = perLevel * 10;
+
+                    if (previewPkg) previewPkg.textContent = '$' + pkg.toFixed(2);
+                    if (previewRate) previewRate.textContent = rate.toFixed(2);
+                    if (previewPerLevel) previewPerLevel.textContent = '$' + perLevel.toFixed(4);
+                    if (previewMaxTotal) previewMaxTotal.textContent = '$' + maxTotal.toFixed(4);
                 }
 
-                inputs.forEach(function (input) {
-                    input.addEventListener('input', updateTotal);
-                });
-
-                updateTotal();
+                if (rateInput) rateInput.addEventListener('input', updatePreview);
+                if (sampleInput) sampleInput.addEventListener('input', updatePreview);
+                updatePreview();
             })();
         </script>
     @endpush

@@ -1728,7 +1728,7 @@
     .dapp-overlay {
       position: fixed;
       inset: 0;
-      z-index: 9998;
+      z-index: 10050;
       display: none;
       align-items: center;
       justify-content: center;
@@ -1743,6 +1743,8 @@
     }
 
     .dapp-card {
+      position: relative;
+      z-index: 2;
       width: 100%;
       max-width: 400px;
       border-radius: 22px;
@@ -1812,6 +1814,77 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+    }
+
+    /* MULTI-WALLET SELECTOR MODAL */
+    .wallet-picker-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 14px;
+      text-align: left;
+    }
+
+    .wallet-picker-item {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: #f8fafc;
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+    }
+
+    .wallet-picker-item:hover {
+      border-color: rgba(245, 196, 81, 0.65);
+      background: rgba(245, 196, 81, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .wallet-picker-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    .wallet-picker-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(245, 196, 81, 0.14);
+      border: 1px solid rgba(245, 196, 81, 0.28);
+      color: #f5c451;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .wallet-picker-icon img {
+      width: 22px;
+      height: 22px;
+      object-fit: contain;
+    }
+
+    .wallet-picker-arrow {
+      font-size: 0.8rem;
+      color: #9aa4b8;
+      flex-shrink: 0;
     }
 
     .dapp-dismiss-btn {
@@ -2345,7 +2418,7 @@
 
   <div id="toast"></div>
 
-  <!-- DAPP AUTO-CONNECT OVERLAY (NO WALLET PICKER) -->
+  <!-- DAPP AUTO-CONNECT OVERLAY -->
   <div id="dappAutoOverlay" class="dapp-overlay" aria-hidden="true">
     <div class="dapp-card">
       <div class="dapp-net-pill">
@@ -2365,6 +2438,22 @@
       </div>
     </div>
   </div>
+
+  @if (! \App\Services\DappAuthService::isDappBrowserRequest(request()))
+  <!-- MULTI-WALLET SELECTOR MODAL -->
+  <div id="walletSelectorOverlay" class="dapp-overlay" aria-hidden="true">
+    <div class="dapp-card">
+      <div class="dapp-net-pill">
+        <span class="dapp-net-dot"></span>
+        <span>BNB Smart Chain (Default)</span>
+      </div>
+      <div class="dapp-title">Choose Wallet</div>
+      <div class="dapp-sub">Multiple Web3 wallets detected. Choose a wallet to connect on BNB Smart Chain.</div>
+      <div class="wallet-picker-list" id="walletSelectorList"></div>
+      <button type="button" id="walletSelectorCancelBtn" class="dapp-dismiss-btn" style="width: 100%; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); text-decoration: none; font-size: 0.85rem; font-weight: 600;" onclick="closeWalletSelectorModal()">Cancel</button>
+    </div>
+  </div>
+  @endif
 
   <script>
     /* LOADER */
@@ -2433,24 +2522,265 @@
     });
     window.dispatchEvent(new Event('eip6963:requestProvider'));
 
-    function getProvider() {
-      if (window.ethereum) {
-        if (window.ethereum.providers && window.ethereum.providers.length) {
-          const preferred = window.ethereum.providers.find(p =>
-            p.isTrust || p.isTrustWallet || p.isMetaMask || p.isSafePal || p.isTokenPocket || p.isOkxWallet || p.isBitKeep
-          );
-          return preferred || window.ethereum.providers[0];
-        }
-        return window.ethereum;
+    function identifyWallet(provider, info = null) {
+      const rdns = String((info && info.rdns) || '').toLowerCase();
+      const rawName = String((info && info.name) || '').trim();
+      const lowerName = rawName.toLowerCase();
+
+      if (rdns.includes('safepal') || (provider && provider.isSafePal) || lowerName.includes('safepal')) {
+        return { key: 'safepal', name: 'SafePal', shortCode: 'SP', icon: (info && info.icon) || '', priority: 1 };
       }
-      if (window.trustwallet) return window.trustwallet;
-      if (window.safepalProvider) return window.safepalProvider;
-      if (window.tokenpocket && window.tokenpocket.ethereum) return window.tokenpocket.ethereum;
-      if (window.okxwallet) return window.okxwallet;
-      if (window.bitkeep && window.bitkeep.ethereum) return window.bitkeep.ethereum;
-      if (window.mathwallet) return window.mathwallet;
-      if (eip6963Providers.length > 0) return eip6963Providers[0].provider;
-      return null;
+      if (rdns.includes('tokenpocket') || (provider && provider.isTokenPocket) || lowerName.includes('tokenpocket')) {
+        return { key: 'tokenpocket', name: 'TokenPocket', shortCode: 'TP', icon: (info && info.icon) || '', priority: 2 };
+      }
+      if (rdns.includes('trust') || (provider && (provider.isTrust || provider.isTrustWallet)) || lowerName.includes('trust')) {
+        return { key: 'trust', name: 'Trust Wallet', shortCode: 'TW', icon: (info && info.icon) || '', priority: 4 };
+      }
+      if (
+        rdns.includes('metamask') ||
+        lowerName.includes('metamask') ||
+        (provider && provider.isMetaMask && !provider.isTrust && !provider.isTrustWallet && !provider.isSafePal && !provider.isTokenPocket && !provider.isOkxWallet && !provider.isBitKeep)
+      ) {
+        return { key: 'metamask', name: 'MetaMask', shortCode: 'MM', icon: (info && info.icon) || '', priority: 3 };
+      }
+      if (rdns.includes('okx') || (provider && provider.isOkxWallet) || lowerName.includes('okx')) {
+        return { key: 'okx', name: 'OKX Wallet', shortCode: 'OKX', icon: (info && info.icon) || '', priority: 5 };
+      }
+      if (rdns.includes('bitget') || rdns.includes('bitkeep') || (provider && provider.isBitKeep) || lowerName.includes('bitget') || lowerName.includes('bitkeep')) {
+        return { key: 'bitget', name: 'Bitget Wallet', shortCode: 'BG', icon: (info && info.icon) || '', priority: 6 };
+      }
+
+      const fallbackName = rawName || 'Web3 Wallet';
+      const fallbackKey = rdns || fallbackName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      return { key: fallbackKey, name: fallbackName, shortCode: 'W3', icon: (info && info.icon) || '', priority: 99 };
+    }
+
+    function detectAvailableWallets() {
+      const wallets = [];
+      const seenKeys = new Set();
+      const seenProviders = new Set();
+
+      function addCandidate(provider, info = null) {
+        if (!provider || typeof provider.request !== 'function') return;
+        if (seenProviders.has(provider)) return;
+        const meta = identifyWallet(provider, info);
+        if (seenKeys.has(meta.key)) return;
+        seenProviders.add(provider);
+        seenKeys.add(meta.key);
+        wallets.push({
+          key: meta.key,
+          name: meta.name,
+          shortCode: meta.shortCode,
+          icon: meta.icon,
+          priority: meta.priority,
+          provider
+        });
+      }
+
+      for (const detail of eip6963Providers) {
+        if (detail && detail.provider) {
+          addCandidate(detail.provider, detail.info || null);
+        }
+      }
+
+      if (window.ethereum && Array.isArray(window.ethereum.providers)) {
+        for (const p of window.ethereum.providers) {
+          addCandidate(p, null);
+        }
+      }
+
+      if (window.safepalProvider) addCandidate(window.safepalProvider, { name: 'SafePal', rdns: 'io.safepal' });
+      if (window.tokenpocket && window.tokenpocket.ethereum) addCandidate(window.tokenpocket.ethereum, { name: 'TokenPocket', rdns: 'pro.tokenpocket' });
+      if (window.trustwallet) addCandidate(window.trustwallet, { name: 'Trust Wallet', rdns: 'com.trustwallet.app' });
+      if (window.okxwallet) addCandidate(window.okxwallet, { name: 'OKX Wallet', rdns: 'com.okex.wallet' });
+      if (window.bitkeep && window.bitkeep.ethereum) addCandidate(window.bitkeep.ethereum, { name: 'Bitget Wallet', rdns: 'com.bitget.web3' });
+      if (window.mathwallet) addCandidate(window.mathwallet, { name: 'MathWallet', rdns: 'org.mathwallet' });
+      if (window.ethereum) addCandidate(window.ethereum, null);
+
+      wallets.sort((a, b) => a.priority - b.priority);
+      return wallets;
+    }
+
+    function getProvider() {
+      const wallets = detectAvailableWallets();
+      if (!wallets.length) return null;
+      try {
+        const savedKey = sessionStorage.getItem('st_selected_wallet');
+        if (savedKey) {
+          const matched = wallets.find(w => w.key === savedKey);
+          if (matched) return matched.provider;
+        }
+      } catch (e) {}
+      return wallets[0].provider;
+    }
+
+    function closeWalletSelectorModal() {
+      const modal = document.getElementById('walletSelectorOverlay');
+      if (modal) {
+        modal.classList.remove('show');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+      hideDappOverlay();
+    }
+
+    (function bindWalletModalCloseHandlers() {
+      const modal = document.getElementById('walletSelectorOverlay');
+      const cancelBtn = document.getElementById('walletSelectorCancelBtn');
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          closeWalletSelectorModal();
+        });
+      }
+      if (modal) {
+        modal.addEventListener('click', function(e) {
+          if (e.target === modal) {
+            closeWalletSelectorModal();
+          }
+        });
+      }
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          closeWalletSelectorModal();
+        }
+      });
+    })();
+
+    function getWalletBrandSvg(key, shortCode = 'W3') {
+      switch (key) {
+        case 'trust':
+          return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0500FF"/><path d="M16 5.5c3.7 3 7.7 2.8 8.7 2.8-.2 9.4-1.3 13.5-8.7 18.2C8.6 21.8 7.5 17.7 7.3 8.3c1 0 5 .2 8.7-2.8z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+        case 'metamask':
+          return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FFF4EC"/><path d="M25.6 6.2L17.4 12.3l1.5-3.6 6.7-2.5z" fill="#E2761B"/><path d="M6.4 6.2l8.1 6.2-1.4-3.7-6.7-2.5z" fill="#E4761B"/><path d="M22.7 20.6l-2.2 3.3 4.7 1.3 1.3-4.5-3.8-.1zM5.5 20.7l1.3 4.5 4.7-1.3-2.2-3.3-3.8.1z" fill="#E4761B"/><path d="M11.2 14.7l-1.3 2 4.6.2-.2-5-3.1 2.8zm9.6 0l-3.2-2.9-.1 5.1 4.6-.2-1.3-2z" fill="#E4761B"/><path d="M11.5 23.9l2.8-1.4-2.4-1.9-.4 3.3zm6.2-1.4l2.8 1.4-.4-3.3-2.4 1.9z" fill="#D7C1B3"/><path d="M14.3 20.6l.3 1.9h2.8l.3-1.9-1.7-1-1.7 1z" fill="#233447"/></svg>';
+        case 'safepal':
+          return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4A6CF7"/><path d="M10.2 9.5h11.6v3.4h-7.8l7.8 4.4v5.2H10.2v-3.4h7.8l-7.8-4.4V9.5z" fill="#FFFFFF"/></svg>';
+        case 'tokenpocket':
+          return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2980FE"/><path d="M8.5 11.2h15v3.2h-5.8v9.4h-3.4v-9.4H8.5v-3.2z" fill="#FFFFFF"/><circle cx="21.5" cy="20.2" r="2.8" fill="#FFFFFF"/></svg>';
+        default:
+          return shortCode || 'W3';
+      }
+    }
+
+    function openWalletSelectorModal(wallets, dappMode = false) {
+      const modal = document.getElementById('walletSelectorOverlay');
+      const listEl = document.getElementById('walletSelectorList');
+      if (!modal || !listEl) return;
+
+      listEl.innerHTML = '';
+      wallets.forEach(wallet => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wallet-picker-item';
+
+        const left = document.createElement('span');
+        left.className = 'wallet-picker-left';
+
+        const iconWrap = document.createElement('span');
+        iconWrap.className = 'wallet-picker-icon';
+        if (wallet.icon) {
+          const img = document.createElement('img');
+          img.src = wallet.icon;
+          img.alt = wallet.name;
+          iconWrap.appendChild(img);
+        } else {
+          iconWrap.innerHTML = getWalletBrandSvg(wallet.key, wallet.shortCode);
+        }
+
+        const label = document.createElement('span');
+        label.textContent = wallet.name;
+
+        const arrow = document.createElement('span');
+        arrow.className = 'wallet-picker-arrow';
+        arrow.textContent = 'Connect →';
+
+        left.appendChild(iconWrap);
+        left.appendChild(label);
+        btn.appendChild(left);
+        btn.appendChild(arrow);
+
+        btn.addEventListener('click', () => {
+          closeWalletSelectorModal();
+          try {
+            sessionStorage.setItem('st_selected_wallet', wallet.key);
+          } catch (e) {}
+          connectWithProvider(wallet.provider, dappMode, wallet.name);
+        });
+
+        listEl.appendChild(btn);
+      });
+
+      modal.classList.add('show');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+
+    function openMobileWalletAppModal() {
+      const modal = document.getElementById('walletSelectorOverlay');
+      const listEl = document.getElementById('walletSelectorList');
+      if (!modal || !listEl) return;
+
+      const deepLinkUrlObj = new URL(window.location.href);
+      deepLinkUrlObj.searchParams.delete('logged_out');
+      deepLinkUrlObj.searchParams.set('autoconnect', '1');
+      const currentUrl = deepLinkUrlObj.toString();
+      const strippedUrl = currentUrl.replace(/^https?:\/\//i, '');
+      const mobileWallets = [
+        {
+          key: 'safepal',
+          name: 'SafePal',
+          shortCode: 'SP',
+          deepLink: 'https://link.safepal.io/dapp?url=' + encodeURIComponent(currentUrl)
+        },
+        {
+          key: 'tokenpocket',
+          name: 'TokenPocket',
+          shortCode: 'TP',
+          deepLink: 'tpdapp://open?params=' + encodeURIComponent(JSON.stringify({ url: currentUrl, chain: 'BSC', source: 'sync_trade' }))
+        },
+        {
+          key: 'metamask',
+          name: 'MetaMask',
+          shortCode: 'MM',
+          deepLink: 'https://metamask.app.link/dapp/' + strippedUrl
+        },
+        {
+          key: 'trust',
+          name: 'Trust Wallet',
+          shortCode: 'TW',
+          deepLink: 'trust://open_url?coin_id=20000714&url=' + encodeURIComponent(currentUrl)
+        }
+      ];
+
+      listEl.innerHTML = '';
+      mobileWallets.forEach(wallet => {
+        const link = document.createElement('a');
+        link.href = wallet.deepLink;
+        link.className = 'wallet-picker-item';
+        link.innerHTML = `
+          <span class="wallet-picker-left">
+            <span class="wallet-picker-icon">${getWalletBrandSvg(wallet.key, wallet.shortCode)}</span>
+            <span>${wallet.name}</span>
+          </span>
+          <span class="wallet-picker-arrow">Open App →</span>
+        `;
+        link.addEventListener('click', () => {
+          closeWalletSelectorModal();
+          let appOpened = false;
+          const onHide = () => {
+            if (document.hidden) appOpened = true;
+          };
+          document.addEventListener('visibilitychange', onHide, { once: true });
+          setTimeout(() => {
+            document.removeEventListener('visibilitychange', onHide);
+            if (!appOpened) {
+              toast('If ' + wallet.name + ' did not open, please open this site inside ' + wallet.name + ' DApp Browser.');
+            }
+          }, 2000);
+        });
+        listEl.appendChild(link);
+      });
+
+      modal.classList.add('show');
+      modal.setAttribute('aria-hidden', 'false');
     }
 
     function isMobileDappEnvironment() {
@@ -2640,26 +2970,7 @@
       }
     }
 
-    async function connectWallet(fromDappOverlay = false) {
-      if (isMemberAuthenticated) {
-        window.location.href = memberDashboardUrl;
-        return;
-      }
-
-      const dappMode = fromDappOverlay || isMobileDappEnvironment();
-      const provider = dappMode ? await waitForDappProvider(fromDappOverlay ? 400 : 1200) : getProvider();
-
-      if (!provider) {
-        if (dappMode) {
-          hideDappOverlay();
-        }
-        toast('No Web3 wallet found. Please install MetaMask, Trust Wallet, or open in a Web3 DApp browser.');
-        if (!dappMode) {
-          window.open('https://metamask.io/download/', '_blank');
-        }
-        return;
-      }
-
+    async function connectWithProvider(provider, dappMode = false, walletLabel = '') {
       setDappFlagCookie(dappMode);
 
       try {
@@ -2690,6 +3001,18 @@
         }
         await ensureBscNetwork(provider);
 
+        if (provider && provider.on && !provider.__stAccountsBound) {
+          provider.__stAccountsBound = true;
+          provider.on('accountsChanged', changedAccs => {
+            if (changedAccs && changedAccs.length) {
+              setConnected(changedAccs[0]);
+              validateAndRedirect(changedAccs[0], dappMode);
+            } else if (!dappMode) {
+              location.reload();
+            }
+          });
+        }
+
         setConnected(accs[0]);
         await validateAndRedirect(accs[0], dappMode);
       } catch (e) {
@@ -2704,18 +3027,61 @@
           );
           toast(rejected ? 'Connection request rejected.' : 'Tap Continue with DApp Wallet.');
         } else {
-          toast(rejected ? 'Connection request rejected.' : 'Wallet connection failed.');
+          toast(rejected ? 'Connection request rejected.' : ((walletLabel || 'Wallet') + ' connection failed.'));
         }
       }
     }
 
-    // Automatic DApp entry runs ONLY inside Mobile Wallet DApp Browsers (general browsers behave normally)
+    async function connectWallet(fromDappOverlay = false) {
+      if (isMemberAuthenticated) {
+        window.location.href = memberDashboardUrl;
+        return;
+      }
+
+      const dappMode = fromDappOverlay || isMobileDappEnvironment();
+      if (dappMode) {
+        await waitForDappProvider(fromDappOverlay ? 400 : 1200);
+      }
+
+      const wallets = detectAvailableWallets();
+
+      if (!wallets.length) {
+        if (dappMode) {
+          hideDappOverlay();
+        }
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+        if (isMobile) {
+          openMobileWalletAppModal();
+          return;
+        }
+        toast('No Web3 wallet extension found. Please install SafePal, TokenPocket, MetaMask, or Trust Wallet.');
+        return;
+      }
+
+      if (wallets.length === 1) {
+        try {
+          sessionStorage.setItem('st_selected_wallet', wallets[0].key);
+        } catch (e) {}
+        await connectWithProvider(wallets[0].provider, dappMode, wallets[0].name);
+        return;
+      }
+
+      if (dappMode && fromDappOverlay) {
+        hideDappOverlay();
+      }
+      openWalletSelectorModal(wallets, dappMode);
+    }
+
+    // Automatic DApp entry runs inside Mobile Wallet DApp Browsers or when arriving with ?autoconnect=1 + injected provider
     document.addEventListener('DOMContentLoaded', async () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const hasAutoConnectParam = urlParams.get('autoconnect') === '1';
       const provider = await waitForDappProvider(1200);
-      const dappMode = isMobileDappEnvironment();
+      const dappMode = isMobileDappEnvironment() || (hasAutoConnectParam && !!provider);
       setDappFlagCookie(dappMode);
 
-      if (provider && provider.on) {
+      if (provider && provider.on && !provider.__stAccountsBound) {
+        provider.__stAccountsBound = true;
         provider.on('accountsChanged', accs => {
           if (accs && accs.length) {
             setConnected(accs[0]);
@@ -2726,7 +3092,11 @@
         });
       }
 
-      if (!dappMode || wasExplicitlyLoggedOut) {
+      if (!hasAutoConnectParam && (!dappMode || wasExplicitlyLoggedOut)) {
+        return;
+      }
+
+      if (hasAutoConnectParam && !provider) {
         return;
       }
 

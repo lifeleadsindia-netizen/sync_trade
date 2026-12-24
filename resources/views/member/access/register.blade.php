@@ -207,13 +207,10 @@
                                 <div class="min-w-0">
                                     <div class="text-[10px] uppercase font-bold tracking-wider text-[#98A2C3]">
                                         Default Network</div>
-                                    <select id="networkSelect" name="network"
-                                        class="bg-transparent text-xs font-bold text-white outline-none cursor-pointer pr-2"
-                                        aria-label="Network">
-                                        <option value="56" selected style="background:#101217; color:#ffffff;">
-                                            BNB Smart Chain (BEP-20)
-                                        </option>
-                                    </select>
+                                    <input type="hidden" id="networkSelect" name="network" value="56">
+                                    <div class="text-xs font-bold text-white truncate">
+                                        BNB Smart Chain (BEP-20)
+                                    </div>
                                 </div>
                             </div>
                             <button type="button" id="bnbNetworkBadge" onclick="switchToBnbNetwork(true)"
@@ -776,24 +773,90 @@
         });
         window.dispatchEvent(new Event('eip6963:requestProvider'));
 
-        function getDappProvider() {
-            if (window.ethereum) {
-                if (window.ethereum.providers && window.ethereum.providers.length) {
-                    const preferred = window.ethereum.providers.find(p =>
-                        p.isTrust || p.isTrustWallet || p.isMetaMask || p.isSafePal || p.isTokenPocket || p.isOkxWallet || p.isBitKeep
-                    );
-                    return preferred || window.ethereum.providers[0];
-                }
-                return window.ethereum;
+        function identifyRegisterWallet(provider, info = null) {
+            const rdns = String((info && info.rdns) || '').toLowerCase();
+            const rawName = String((info && info.name) || '').trim();
+            const lowerName = rawName.toLowerCase();
+
+            if (rdns.includes('safepal') || (provider && provider.isSafePal) || lowerName.includes('safepal')) {
+                return { key: 'safepal', name: 'SafePal', shortCode: 'SP', icon: (info && info.icon) || '', priority: 1 };
             }
-            if (window.trustwallet) return window.trustwallet;
-            if (window.safepalProvider) return window.safepalProvider;
-            if (window.tokenpocket && window.tokenpocket.ethereum) return window.tokenpocket.ethereum;
-            if (window.okxwallet) return window.okxwallet;
-            if (window.bitkeep && window.bitkeep.ethereum) return window.bitkeep.ethereum;
-            if (window.mathwallet) return window.mathwallet;
-            if (dappEip6963.length > 0) return dappEip6963[0].provider;
-            return null;
+            if (rdns.includes('tokenpocket') || (provider && provider.isTokenPocket) || lowerName.includes('tokenpocket')) {
+                return { key: 'tokenpocket', name: 'TokenPocket', shortCode: 'TP', icon: (info && info.icon) || '', priority: 2 };
+            }
+            if (rdns.includes('trust') || (provider && (provider.isTrust || provider.isTrustWallet)) || lowerName.includes('trust')) {
+                return { key: 'trust', name: 'Trust Wallet', shortCode: 'TW', icon: (info && info.icon) || '', priority: 4 };
+            }
+            if (
+                rdns.includes('metamask') ||
+                lowerName.includes('metamask') ||
+                (provider && provider.isMetaMask && !provider.isTrust && !provider.isTrustWallet && !provider.isSafePal && !provider.isTokenPocket && !provider.isOkxWallet && !provider.isBitKeep)
+            ) {
+                return { key: 'metamask', name: 'MetaMask', shortCode: 'MM', icon: (info && info.icon) || '', priority: 3 };
+            }
+            if (rdns.includes('okx') || (provider && provider.isOkxWallet) || lowerName.includes('okx')) {
+                return { key: 'okx', name: 'OKX Wallet', shortCode: 'OKX', icon: (info && info.icon) || '', priority: 5 };
+            }
+            if (rdns.includes('bitget') || rdns.includes('bitkeep') || (provider && provider.isBitKeep) || lowerName.includes('bitget') || lowerName.includes('bitkeep')) {
+                return { key: 'bitget', name: 'Bitget Wallet', shortCode: 'BG', icon: (info && info.icon) || '', priority: 6 };
+            }
+
+            const fallbackName = rawName || 'Web3 Wallet';
+            const fallbackKey = rdns || fallbackName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return { key: fallbackKey, name: fallbackName, shortCode: 'W3', icon: (info && info.icon) || '', priority: 99 };
+        }
+
+        function detectRegisterWallets() {
+            const wallets = [];
+            const seenKeys = new Set();
+            const seenProviders = new Set();
+
+            function addCandidate(provider, info = null) {
+                if (!provider || typeof provider.request !== 'function') return;
+                if (seenProviders.has(provider)) return;
+                const meta = identifyRegisterWallet(provider, info);
+                if (seenKeys.has(meta.key)) return;
+                seenProviders.add(provider);
+                seenKeys.add(meta.key);
+                wallets.push({
+                    key: meta.key,
+                    name: meta.name,
+                    shortCode: meta.shortCode,
+                    icon: meta.icon,
+                    priority: meta.priority,
+                    provider
+                });
+            }
+
+            for (const detail of dappEip6963) {
+                if (detail && detail.provider) addCandidate(detail.provider, detail.info || null);
+            }
+            if (window.ethereum && Array.isArray(window.ethereum.providers)) {
+                for (const p of window.ethereum.providers) addCandidate(p, null);
+            }
+            if (window.safepalProvider) addCandidate(window.safepalProvider, { name: 'SafePal', rdns: 'io.safepal' });
+            if (window.tokenpocket && window.tokenpocket.ethereum) addCandidate(window.tokenpocket.ethereum, { name: 'TokenPocket', rdns: 'pro.tokenpocket' });
+            if (window.trustwallet) addCandidate(window.trustwallet, { name: 'Trust Wallet', rdns: 'com.trustwallet.app' });
+            if (window.okxwallet) addCandidate(window.okxwallet, { name: 'OKX Wallet', rdns: 'com.okex.wallet' });
+            if (window.bitkeep && window.bitkeep.ethereum) addCandidate(window.bitkeep.ethereum, { name: 'Bitget Wallet', rdns: 'com.bitget.web3' });
+            if (window.mathwallet) addCandidate(window.mathwallet, { name: 'MathWallet', rdns: 'org.mathwallet' });
+            if (window.ethereum) addCandidate(window.ethereum, null);
+
+            wallets.sort((a, b) => a.priority - b.priority);
+            return wallets;
+        }
+
+        function getDappProvider() {
+            const wallets = detectRegisterWallets();
+            if (!wallets.length) return null;
+            try {
+                const savedKey = sessionStorage.getItem('st_selected_wallet');
+                if (savedKey) {
+                    const matched = wallets.find(w => w.key === savedKey);
+                    if (matched) return matched.provider;
+                }
+            } catch (e) {}
+            return wallets[0].provider;
         }
 
         async function waitForRegisterProvider(timeoutMs = 1200) {
@@ -950,25 +1013,7 @@
             return false;
         }
 
-        async function connectDappOnRegister(fromUserClick = false) {
-            const provider = await waitForRegisterProvider(fromUserClick ? 400 : 1200);
-            const dappMode = isRegisterDappBrowser();
-            setRegisterDappFlagCookie(dappMode);
-
-            if (!provider) {
-                const existingAddr = document.getElementById('memberWalletInput')?.value;
-                if (!existingAddr) {
-                    const display = document.getElementById('connectedWalletDisplay');
-                    if (display) display.textContent = 'Open this link in Wallet DApp Browser';
-                    setRegisterWalletUi('', false);
-                }
-                return;
-            }
-
-            if (!fromUserClick && !dappMode) {
-                return;
-            }
-
+        async function connectRegisterProvider(provider, dappMode, fromUserClick = false) {
             try {
                 let accs = [];
                 try {
@@ -986,7 +1031,8 @@
 
                 await switchToBnbNetwork(false);
                 const redirected = await syncWalletWithBackend(accs[0], dappMode);
-                if (!redirected && provider.on) {
+                if (!redirected && provider.on && !provider.__stRegisterBound) {
+                    provider.__stRegisterBound = true;
                     provider.on('chainChanged', newChainId => setNetworkBadge(isBscNetworkId(newChainId)));
                     provider.on('accountsChanged', newAccs => {
                         if (newAccs && newAccs[0]) {
@@ -999,17 +1045,144 @@
                     Swal.fire({
                         icon: 'warning',
                         title: 'Wallet Connection Needed',
-                        text: 'Please approve the wallet connection request inside your DApp Browser.',
+                        text: 'Please approve the wallet connection request inside your Web3 Wallet.',
                         confirmButtonColor: '#F59E0B'
                     });
                 }
             }
         }
 
+        function closeRegisterWalletModal() {
+            const modal = document.getElementById('registerWalletSelectorModal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        (function bindRegisterWalletModalClose() {
+            const modal = document.getElementById('registerWalletSelectorModal');
+            if (modal) {
+                modal.addEventListener('click', function(e) {
+                    if (e.target === modal) {
+                        closeRegisterWalletModal();
+                    }
+                });
+            }
+        })();
+
+        function getRegisterWalletBrandSvg(key, shortCode = 'W3') {
+            switch (key) {
+                case 'trust':
+                    return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0500FF"/><path d="M16 5.5c3.7 3 7.7 2.8 8.7 2.8-.2 9.4-1.3 13.5-8.7 18.2C8.6 21.8 7.5 17.7 7.3 8.3c1 0 5 .2 8.7-2.8z" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+                case 'metamask':
+                    return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FFF4EC"/><path d="M25.6 6.2L17.4 12.3l1.5-3.6 6.7-2.5z" fill="#E2761B"/><path d="M6.4 6.2l8.1 6.2-1.4-3.7-6.7-2.5z" fill="#E4761B"/><path d="M22.7 20.6l-2.2 3.3 4.7 1.3 1.3-4.5-3.8-.1zM5.5 20.7l1.3 4.5 4.7-1.3-2.2-3.3-3.8.1z" fill="#E4761B"/><path d="M11.2 14.7l-1.3 2 4.6.2-.2-5-3.1 2.8zm9.6 0l-3.2-2.9-.1 5.1 4.6-.2-1.3-2z" fill="#E4761B"/><path d="M11.5 23.9l2.8-1.4-2.4-1.9-.4 3.3zm6.2-1.4l2.8 1.4-.4-3.3-2.4 1.9z" fill="#D7C1B3"/><path d="M14.3 20.6l.3 1.9h2.8l.3-1.9-1.7-1-1.7 1z" fill="#233447"/></svg>';
+                case 'safepal':
+                    return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4A6CF7"/><path d="M10.2 9.5h11.6v3.4h-7.8l7.8 4.4v5.2H10.2v-3.4h7.8l-7.8-4.4V9.5z" fill="#FFFFFF"/></svg>';
+                case 'tokenpocket':
+                    return '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2980FE"/><path d="M8.5 11.2h15v3.2h-5.8v9.4h-3.4v-9.4H8.5v-3.2z" fill="#FFFFFF"/><circle cx="21.5" cy="20.2" r="2.8" fill="#FFFFFF"/></svg>';
+                default:
+                    return shortCode || 'W3';
+            }
+        }
+
+        function openRegisterWalletModal(wallets, dappMode, fromUserClick) {
+            const modal = document.getElementById('registerWalletSelectorModal');
+            const listEl = document.getElementById('registerWalletSelectorList');
+            if (!modal || !listEl) return;
+
+            listEl.innerHTML = '';
+            wallets.forEach(wallet => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/[0.04] hover:bg-[#F59E0B]/10 border border-white/10 hover:border-[#F59E0B]/50 text-white text-sm font-bold transition';
+                btn.innerHTML = `
+                    <span class="flex items-center gap-3 min-w-0">
+                        <span class="w-8 h-8 rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/30 text-[#F59E0B] flex items-center justify-center text-xs font-extrabold shrink-0 overflow-hidden">
+                            ${wallet.icon ? `<img src="${wallet.icon}" alt="${wallet.name}" class="w-5 h-5 object-contain">` : getRegisterWalletBrandSvg(wallet.key, wallet.shortCode)}
+                        </span>
+                        <span class="truncate">${wallet.name}</span>
+                    </span>
+                    <span class="text-xs text-[#98A2C3] shrink-0">Connect →</span>
+                `;
+                btn.addEventListener('click', () => {
+                    closeRegisterWalletModal();
+                    try {
+                        sessionStorage.setItem('st_selected_wallet', wallet.key);
+                    } catch (e) {}
+                    connectRegisterProvider(wallet.provider, dappMode, fromUserClick);
+                });
+                listEl.appendChild(btn);
+            });
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        async function connectDappOnRegister(fromUserClick = false) {
+            await waitForRegisterProvider(fromUserClick ? 400 : 1200);
+            const wallets = detectRegisterWallets();
+            const dappMode = isRegisterDappBrowser();
+            setRegisterDappFlagCookie(dappMode);
+
+            if (!wallets.length) {
+                const existingAddr = document.getElementById('memberWalletInput')?.value;
+                if (!existingAddr) {
+                    const display = document.getElementById('connectedWalletDisplay');
+                    if (display) display.textContent = 'Open this link in Wallet DApp Browser';
+                    setRegisterWalletUi('', false);
+                }
+                return;
+            }
+
+            if (!fromUserClick && !dappMode) {
+                return;
+            }
+
+            if (wallets.length === 1) {
+                try {
+                    sessionStorage.setItem('st_selected_wallet', wallets[0].key);
+                } catch (e) {}
+                await connectRegisterProvider(wallets[0].provider, dappMode, fromUserClick);
+                return;
+            }
+
+            if (!fromUserClick) {
+                try {
+                    const savedKey = sessionStorage.getItem('st_selected_wallet');
+                    const matched = savedKey ? wallets.find(w => w.key === savedKey) : null;
+                    if (matched) {
+                        await connectRegisterProvider(matched.provider, dappMode, false);
+                        return;
+                    }
+                } catch (e) {}
+            }
+
+            openRegisterWalletModal(wallets, dappMode, fromUserClick);
+        }
+
         document.addEventListener('DOMContentLoaded', function() {
             connectDappOnRegister(false);
         });
     </script>
+    <!-- Register Multi-Wallet Selector Modal -->
+    <div id="registerWalletSelectorModal"
+        class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div class="w-full max-w-sm rounded-2xl p-6 bg-[#101217] border border-[#F59E0B]/35 shadow-2xl text-center">
+            <div
+                class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F59E0B]/15 border border-[#F59E0B]/30 text-[#F59E0B] text-[11px] font-bold mb-3">
+                <span class="w-2 h-2 rounded-full bg-[#10B981]"></span>
+                BNB Smart Chain (Default)
+            </div>
+            <h3 class="text-lg font-bold text-white mb-1">Select Wallet</h3>
+            <p class="text-xs text-[#98A2C3] mb-4">Multiple Web3 wallets detected. Choose a wallet to connect on BNB Smart Chain.</p>
+            <div id="registerWalletSelectorList" class="space-y-2.5 text-left mb-4"></div>
+            <button type="button" onclick="closeRegisterWalletModal()"
+                class="text-xs font-semibold text-[#98A2C3] hover:text-white transition">
+                Cancel
+            </button>
+        </div>
+    </div>
 </body>
 
 </html>

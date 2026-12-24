@@ -1723,6 +1723,106 @@
         display: none;
       }
     }
+
+    /* DAPP AUTO-CONNECT OVERLAY */
+    .dapp-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(8, 10, 14, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .dapp-overlay.show {
+      display: flex;
+    }
+
+    .dapp-card {
+      width: 100%;
+      max-width: 400px;
+      border-radius: 22px;
+      padding: 28px 24px;
+      text-align: center;
+      background: linear-gradient(145deg, rgba(22, 26, 36, 0.96), rgba(11, 13, 19, 0.98));
+      border: 1px solid rgba(245, 196, 81, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+    }
+
+    .dapp-spinner {
+      width: 58px;
+      height: 58px;
+      margin: 0 auto 16px;
+      border-radius: 50%;
+      border: 3px solid rgba(245, 196, 81, 0.18);
+      border-top-color: #f5c451;
+      border-right-color: #22c55e;
+      animation: dappSpin 0.9s linear infinite;
+    }
+
+    @keyframes dappSpin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .dapp-net-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      margin-bottom: 14px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #f5c451;
+      background: rgba(245, 196, 81, 0.12);
+      border: 1px solid rgba(245, 196, 81, 0.32);
+    }
+
+    .dapp-net-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    .dapp-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 6px;
+    }
+
+    .dapp-sub {
+      font-size: 0.85rem;
+      color: #9aa4b8;
+      line-height: 1.45;
+      margin-bottom: 18px;
+    }
+
+    .dapp-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dapp-dismiss-btn {
+      background: transparent;
+      border: 0;
+      color: #9aa4b8;
+      font-size: 0.78rem;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 6px;
+    }
   </style>
 </head>
 
@@ -2245,6 +2345,27 @@
 
   <div id="toast"></div>
 
+  <!-- DAPP AUTO-CONNECT OVERLAY (NO WALLET PICKER) -->
+  <div id="dappAutoOverlay" class="dapp-overlay" aria-hidden="true">
+    <div class="dapp-card">
+      <div class="dapp-net-pill">
+        <span class="dapp-net-dot"></span>
+        <span>BNB Smart Chain (BEP-20)</span>
+      </div>
+      <div class="dapp-spinner" id="dappOverlaySpinner"></div>
+      <div class="dapp-title" id="dappOverlayTitle">DApp Wallet Detected</div>
+      <div class="dapp-sub" id="dappOverlaySub">Connecting your wallet on BNB Smart Chain and checking your account…</div>
+      <div class="dapp-actions">
+        <button type="button" class="btn" id="dappRetryBtn" style="display: none; width: 100%; justify-content: center;" onclick="connectWallet(true)">
+          Continue with DApp Wallet
+        </button>
+        <button type="button" class="dapp-dismiss-btn" id="dappDismissBtn" style="display: none;" onclick="hideDappOverlay()">
+          Browse Website
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /* LOADER */
     window.addEventListener('load', () => setTimeout(() => {
@@ -2285,7 +2406,7 @@
       t._h = setTimeout(() => t.classList.remove('show'), 4200);
     }
 
-    /* WALLET CONNECT (BNB Smart Chain / BEP-20) & AUTHENTICATION */
+    /* WALLET CONNECT (BNB Smart Chain / BEP-20) & DAPP AUTO-LOGIN */
     const BSC = {
       chainId: '0x38',
       chainName: 'BNB Smart Chain',
@@ -2301,6 +2422,8 @@
     const short = a => a.slice(0, 6) + '…' + a.slice(-4);
     const isMemberAuthenticated = @json(session()->has('MEMBER_ID'));
     const memberDashboardUrl = @json(url('member/dashboard?entry=login'));
+    const registerBaseUrl = @json(url('/member/register/' . ($sponsorId ?? session('sponsorid', '1'))));
+    const wasExplicitlyLoggedOut = @json((bool) ($loggedOut ?? false));
 
     let eip6963Providers = [];
     window.addEventListener('eip6963:announceProvider', function(e) {
@@ -2313,14 +2436,130 @@
     function getProvider() {
       if (window.ethereum) {
         if (window.ethereum.providers && window.ethereum.providers.length) {
-          return window.ethereum.providers[0];
+          const preferred = window.ethereum.providers.find(p =>
+            p.isTrust || p.isTrustWallet || p.isMetaMask || p.isSafePal || p.isTokenPocket || p.isOkxWallet || p.isBitKeep
+          );
+          return preferred || window.ethereum.providers[0];
         }
         return window.ethereum;
       }
       if (window.trustwallet) return window.trustwallet;
+      if (window.safepalProvider) return window.safepalProvider;
+      if (window.tokenpocket && window.tokenpocket.ethereum) return window.tokenpocket.ethereum;
+      if (window.okxwallet) return window.okxwallet;
+      if (window.bitkeep && window.bitkeep.ethereum) return window.bitkeep.ethereum;
       if (window.mathwallet) return window.mathwallet;
       if (eip6963Providers.length > 0) return eip6963Providers[0].provider;
       return null;
+    }
+
+    function isMobileDappEnvironment() {
+      const provider = getProvider();
+      if (!provider) return false;
+      const ua = navigator.userAgent || '';
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+      const isWalletUA = /\b(TrustWallet|MetaMaskMobile|SafePal|TokenPocket|BitKeep|BitgetWallet|OKApp|imToken|CoinbaseWallet|MathWallet)\b|Trust\//i.test(ua);
+      return isMobile || isWalletUA;
+    }
+
+    function setDappFlagCookie(enabled) {
+      try {
+        if (enabled) {
+          document.cookie = 'sync_trade_is_dapp=1; path=/; max-age=31536000; SameSite=Lax';
+        } else {
+          document.cookie = 'sync_trade_is_dapp=; path=/; max-age=0; SameSite=Lax';
+        }
+      } catch (e) {}
+    }
+
+    async function waitForDappProvider(timeoutMs = 1200) {
+      const existing = getProvider();
+      if (existing) {
+        return existing;
+      }
+
+      return new Promise(resolve => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          window.removeEventListener('ethereum#initialized', onInit);
+          clearInterval(poll);
+          clearTimeout(timer);
+          resolve(getProvider());
+        };
+        const onInit = () => finish();
+        window.addEventListener('ethereum#initialized', onInit, { once: true });
+        const poll = setInterval(() => {
+          if (getProvider()) finish();
+        }, 100);
+        const timer = setTimeout(finish, timeoutMs);
+      });
+    }
+
+    function isBscChain(chainId) {
+      if (chainId === undefined || chainId === null) return false;
+      if (typeof chainId === 'number') return chainId === 56;
+      const str = String(chainId).trim().toLowerCase();
+      return str === '0x38' || str === '56' || parseInt(str, 16) === 56;
+    }
+
+    async function ensureBscNetwork(provider) {
+      try {
+        const currentChain = await provider.request({ method: 'eth_chainId' });
+        if (isBscChain(currentChain)) {
+          return true;
+        }
+      } catch (err) {}
+
+      try {
+        await provider.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: BSC.chainId }]
+        });
+        return true;
+      } catch (sw) {
+        const code = sw && (sw.code || (sw.data && sw.data.originalError && sw.data.originalError.code));
+        const msg = String((sw && sw.message) || '').toLowerCase();
+        if (code === 4902 || msg.includes('unrecognized chain') || msg.includes('not added') || msg.includes('add')) {
+          try {
+            await provider.request({
+              method: 'wallet_addEthereumChain',
+              params: [BSC]
+            });
+            await provider.request({
+              method: 'wallet_switchEthereumChain',
+              params: [{ chainId: BSC.chainId }]
+            });
+            return true;
+          } catch (addErr) {
+            console.warn('Unable to add/switch BSC:', addErr);
+          }
+        }
+        return false;
+      }
+    }
+
+    function showDappOverlay(title, sub, showRetry = false, showDismiss = false) {
+      const overlay = document.getElementById('dappAutoOverlay');
+      if (!overlay) return;
+      const titleEl = document.getElementById('dappOverlayTitle');
+      const subEl = document.getElementById('dappOverlaySub');
+      const spinnerEl = document.getElementById('dappOverlaySpinner');
+      const retryBtn = document.getElementById('dappRetryBtn');
+      const dismissBtn = document.getElementById('dappDismissBtn');
+
+      if (titleEl) titleEl.textContent = title;
+      if (subEl) subEl.textContent = sub;
+      if (spinnerEl) spinnerEl.style.display = showRetry ? 'none' : 'block';
+      if (retryBtn) retryBtn.style.display = showRetry ? 'inline-flex' : 'none';
+      if (dismissBtn) dismissBtn.style.display = showDismiss ? 'inline-block' : 'none';
+      overlay.classList.add('show');
+    }
+
+    function hideDappOverlay() {
+      const overlay = document.getElementById('dappAutoOverlay');
+      if (overlay) overlay.classList.remove('show');
     }
 
     function setConnected(a) {
@@ -2333,7 +2572,7 @@
     }
 
     let isValidating = false;
-    async function validateAndRedirect(address) {
+    async function validateAndRedirect(address, isDappMode = false, retryCount = 0) {
       if (isValidating) {
         return;
       }
@@ -2345,6 +2584,7 @@
       try {
         const response = await fetch("{{ route('addressValidate') }}", {
           method: "POST",
+          credentials: "same-origin",
           headers: {
             "Content-Type": "application/x-www-form-urlencoded",
             "X-Requested-With": "XMLHttpRequest",
@@ -2353,88 +2593,151 @@
           },
           body: new URLSearchParams({
             "address": address,
+            "is_dapp_browser": isDappMode ? "1" : "0",
             "_token": csrfToken
           })
         });
 
+        if (response.status === 419 && retryCount < 1) {
+          isValidating = false;
+          window.location.reload();
+          return;
+        }
+
         const data = await response.json();
-        console.log("addressValidate response:", data);
 
         if (data.code === 1) {
+          if (isDappMode) {
+            showDappOverlay('Welcome Back!', 'Wallet verified. Opening your Member Dashboard…', false, false);
+          }
           toast('Member verified! Redirecting to Member Dashboard…');
           setTimeout(() => {
-            window.location.href = "{{ url('member/dashboard?entry=login') }}";
-          }, 400);
+            window.location.replace(data.redirect || memberDashboardUrl);
+          }, isDappMode ? 150 : 400);
+        } else if (data.code === -1) {
+          isValidating = false;
+          if (isDappMode) {
+            showDappOverlay('Account Notice', data.message || 'Your account is blocked. Please contact support.', false, true);
+          }
+          toast(data.message || 'Your account is blocked.');
         } else {
           isValidating = false;
+          if (isDappMode) {
+            showDappOverlay('Registration Required', 'Opening registration form on BNB Smart Chain…', false, false);
+          }
           toast('New wallet detected. Redirecting to Member Registration…');
           setTimeout(() => {
-            window.location.href = "{{ url('/member/register/1') }}";
-          }, 500);
+            window.location.replace(isDappMode ? (data.redirect || registerBaseUrl) : "{{ url('/member/register/1') }}");
+          }, isDappMode ? 150 : 500);
         }
       } catch (err) {
         isValidating = false;
         console.error("Address validation error:", err);
+        if (isDappMode) {
+          showDappOverlay('Connection Issue', 'Could not verify your wallet right now. Please tap below to retry.', true, true);
+        }
         toast('Validation error. Please try again.');
       }
     }
 
-    async function connectWallet() {
+    async function connectWallet(fromDappOverlay = false) {
       if (isMemberAuthenticated) {
         window.location.href = memberDashboardUrl;
         return;
       }
 
-      const provider = getProvider();
+      const dappMode = fromDappOverlay || isMobileDappEnvironment();
+      const provider = dappMode ? await waitForDappProvider(fromDappOverlay ? 400 : 1200) : getProvider();
+
       if (!provider) {
+        if (dappMode) {
+          hideDappOverlay();
+        }
         toast('No Web3 wallet found. Please install MetaMask, Trust Wallet, or open in a Web3 DApp browser.');
-        window.open('https://metamask.io/download/', '_blank');
+        if (!dappMode) {
+          window.open('https://metamask.io/download/', '_blank');
+        }
         return;
       }
 
-      try {
-        const accs = await provider.request({
-          method: 'eth_requestAccounts'
-        });
-        if (!accs || !accs[0]) {
-          toast('No account selected.');
-          return;
-        }
+      setDappFlagCookie(dappMode);
 
-        try {
-          await provider.request({
-            method: 'wallet_switchEthereumChain',
-            params: [{
-              chainId: BSC.chainId
-            }]
-          });
-        } catch (sw) {
-          if (sw.code === 4902) {
-            await provider.request({
-              method: 'wallet_addEthereumChain',
-              params: [BSC]
-            });
+      try {
+        let accs = [];
+        if (dappMode) {
+          try {
+            accs = await provider.request({ method: 'eth_accounts' });
+          } catch (silentErr) {
+            accs = [];
           }
         }
 
+        if (!accs || !accs.length) {
+          accs = await provider.request({ method: 'eth_requestAccounts' });
+        }
+
+        if (!accs || !accs[0]) {
+          if (dappMode) {
+            showDappOverlay('DApp Wallet Ready', 'Tap below to enter directly with your DApp wallet on BNB Smart Chain.', true, true);
+          } else {
+            toast('No account selected.');
+          }
+          return;
+        }
+
+        if (dappMode) {
+          showDappOverlay('BNB Smart Chain', 'Setting BNB Smart Chain network and verifying your account…', false, false);
+        }
+        await ensureBscNetwork(provider);
+
         setConnected(accs[0]);
-        await validateAndRedirect(accs[0]);
+        await validateAndRedirect(accs[0], dappMode);
       } catch (e) {
         console.error(e);
-        toast(e.code === 4001 ? 'Connection request rejected.' : 'Wallet connection failed.');
+        const rejected = e && (e.code === 4001 || String(e.message || '').toLowerCase().includes('reject'));
+        if (dappMode) {
+          showDappOverlay(
+            'Connect DApp Wallet',
+            rejected ? 'Wallet authorization was cancelled. Tap below whenever you are ready.' : 'Tap below to continue directly with your wallet.',
+            true,
+            true
+          );
+          toast(rejected ? 'Connection request rejected.' : 'Tap Continue with DApp Wallet.');
+        } else {
+          toast(rejected ? 'Connection request rejected.' : 'Wallet connection failed.');
+        }
       }
     }
 
-    if (window.ethereum) {
-      ethereum.on && ethereum.on('accountsChanged', accs => {
-        if (accs && accs.length) {
-          setConnected(accs[0]);
-          validateAndRedirect(accs[0]);
-        } else {
-          location.reload();
-        }
-      });
-    }
+    // Automatic DApp entry runs ONLY inside Mobile Wallet DApp Browsers (general browsers behave normally)
+    document.addEventListener('DOMContentLoaded', async () => {
+      const provider = await waitForDappProvider(1200);
+      const dappMode = isMobileDappEnvironment();
+      setDappFlagCookie(dappMode);
+
+      if (provider && provider.on) {
+        provider.on('accountsChanged', accs => {
+          if (accs && accs.length) {
+            setConnected(accs[0]);
+            validateAndRedirect(accs[0], dappMode);
+          } else if (!dappMode) {
+            location.reload();
+          }
+        });
+      }
+
+      if (!dappMode || wasExplicitlyLoggedOut) {
+        return;
+      }
+
+      if (isMemberAuthenticated) {
+        window.location.replace(memberDashboardUrl);
+        return;
+      }
+
+      showDappOverlay('DApp Browser Detected', 'Connecting your wallet on BNB Smart Chain…', false, false);
+      await connectWallet(true);
+    });
 
     document.querySelectorAll('.join').forEach(b => b.addEventListener('click', () => {
       if (isMemberAuthenticated) {
@@ -2443,10 +2746,10 @@
       }
       if (!account) {
         toast('Connect your wallet to invest in ' + b.dataset.pkg);
-        connectWallet();
+        connectWallet(false);
         return;
       }
-      validateAndRedirect(account);
+      validateAndRedirect(account, isMobileDappEnvironment());
     }));
 
     /* TEAM TRADING PROFIT TABLE */

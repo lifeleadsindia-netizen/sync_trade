@@ -23,6 +23,7 @@ use App\Models\TeamTradingProfitConfiction;
 use App\Models\UplineMember;
 use App\Models\WhatsappReferral;
 use App\Models\WithdrawalRequest;
+use App\Services\DappAuthService;
 use App\Services\PepeRewardService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -554,8 +555,27 @@ class MemberDetailController extends Controller
         $result['heroMaxBiz']             = $maxHeroBiz;
         $result['heroIsTie']              = $heroLeaders->count() > 1; // Agar 1 se zyada members hain to Tie hai
         $result['heroLeaderCount']        = $heroLeaderCount;
-        $result['heroOfTheMonthPercent']  = $heroOfTheMonthPercent;
-        $result['totalTeamMembers']        = totalLevelMembers($memberid);
+        $result['heroOfTheMonthPercent']     = $heroOfTheMonthPercent;
+        $result['totalTeamMembers']          = totalLevelMembers($memberid);
+        $isIbActive                          = $member ? $member->isIbActive() : false;
+        $result['isIbActive']                = $isIbActive;
+        if ($isIbActive) {
+            $activeTeamTradingVol                = totalTeamTradingVolume($memberid);
+            $deactiveTeamTradingVol              = totalDeactiveTeamTradingVolume($memberid);
+            $result['activeTeamTradingVolume']   = $activeTeamTradingVol;
+            $result['deactiveTeamTradingVolume'] = $deactiveTeamTradingVol;
+            $result['totalTeamTradingVolumeVal'] = round($activeTeamTradingVol + $deactiveTeamTradingVol, 4);
+            $result['achievedTeamTradingVolume'] = totalAchievedTeamTradingVolume($memberid);
+            $result['maturedTeamTradingVolume']  = $deactiveTeamTradingVol;
+            $result['eligibleTeamTradingVolume'] = $activeTeamTradingVol;
+        } else {
+            $result['activeTeamTradingVolume']   = 0.0;
+            $result['deactiveTeamTradingVolume'] = 0.0;
+            $result['totalTeamTradingVolumeVal'] = 0.0;
+            $result['achievedTeamTradingVolume'] = 0.0;
+            $result['maturedTeamTradingVolume']  = 0.0;
+            $result['eligibleTeamTradingVolume'] = 0.0;
+        }
 
         return view('member.dashboard')->with($result);
     }
@@ -869,16 +889,9 @@ class MemberDetailController extends Controller
 
     public function logout(Request $request)
     {
-        $request->session()->forget('address');
-        $request->session()->forget('MEMBER_ID');
-        $request->session()->forget('country');
-        $request->session()->forget('userid');
-        $request->session()->forget('name');
-        $request->session()->forget('email');
-        $request->session()->forget('mobile');
-        $request->session()->forget('show_dashboard_popup');
+        DappAuthService::clearAuth($request);
 
-        return redirect('/');
+        return redirect('/?logged_out=1');
     }
 
     public function memforgetPassword()

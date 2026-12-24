@@ -167,7 +167,7 @@ class IbMemberSettingsTest extends TestCase
         $response->assertSee('data-field="withdrawal_status"', false);
         $response->assertSee('data-field="package_status"', false);
         $response->assertDontSee('class="ib-bulk-btn ib-bulk-active" data-field="ib_status"', false);
-        $this->assertEquals('Active', $member->ib_status);
+        $this->assertEquals('Deactive', $member->ib_status);
         $this->assertEquals('Active', $member->deposit_status);
         $this->assertEquals('Active', $member->package_status);
         $this->assertEquals('Active', $member->withdrawal_status);
@@ -178,35 +178,39 @@ class IbMemberSettingsTest extends TestCase
         $member = MemberDetail::where('memberid', $this->memberId)->firstOrFail();
 
         foreach (['ib_status', 'deposit_status', 'package_status', 'withdrawal_status'] as $field) {
-            $deactResponse = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
+            $initialStatus = $member->fresh()->{$field} ?? 'Active';
+            $firstExpected = $initialStatus === 'Active' ? 'Deactive' : 'Active';
+            $secondExpected = $initialStatus;
+
+            $firstResponse = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
                 ->postJson(route('admin.ib.toggleMemberStatus'), [
                     'id' => $member->id,
                     'field' => $field,
                 ]);
 
-            $deactResponse->assertStatus(200)
+            $firstResponse->assertStatus(200)
                 ->assertJson([
                     'status' => true,
                     'field' => $field,
-                    'new_status' => 'Deactive',
+                    'new_status' => $firstExpected,
                 ]);
 
-            $this->assertEquals('Deactive', $member->fresh()->{$field});
+            $this->assertEquals($firstExpected, $member->fresh()->{$field});
 
-            $actResponse = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
+            $secondResponse = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
                 ->postJson(route('admin.ib.toggleMemberStatus'), [
                     'id' => $member->id,
                     'field' => $field,
                 ]);
 
-            $actResponse->assertStatus(200)
+            $secondResponse->assertStatus(200)
                 ->assertJson([
                     'status' => true,
                     'field' => $field,
-                    'new_status' => 'Active',
+                    'new_status' => $secondExpected,
                 ]);
 
-            $this->assertEquals('Active', $member->fresh()->{$field});
+            $this->assertEquals($secondExpected, $member->fresh()->{$field});
         }
     }
 

@@ -3756,6 +3756,125 @@
                             </div>
                         </div>
 
+                        <!-- TOTAL TEAM TRADING VOLUME -->
+                        @if (($data['ib_status'] ?? 'Active') === 'Active')
+                        @php
+                            $activeTeamTradingVol = (float) ($activeTeamTradingVolume ?? totalTeamTradingVolume($data['memberid']));
+                            $deactiveTeamTradingVol = (float) ($deactiveTeamTradingVolume ?? totalDeactiveTeamTradingVolume($data['memberid']));
+                            $totalTeamTradingVol = (float) ($totalTeamTradingVolumeVal ?? ($activeTeamTradingVol + $deactiveTeamTradingVol));
+                            $achievedTeamTradingVol = (float) ($achievedTeamTradingVolume ?? totalAchievedTeamTradingVolume($data['memberid']));
+                            $maturedTeamTradingVol = (float) ($maturedTeamTradingVolume ?? $deactiveTeamTradingVol);
+                            $eligibleTeamTradingVol = (float) ($eligibleTeamTradingVolume ?? totalEligibleTeamTradingVolume($data['memberid']));
+                            $ibStatusLabel = ($data['ib_status'] ?? 'Active') === 'Active' ? 'Active' : 'Deactive';
+                        @endphp
+                        <div class="col-12 mb-4">
+                            <div class="card withdrawal-overview-shell">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                        <h4 class="withdrawal-overview-title mb-0">Total Team Trading Volume</h4>
+                                        <span class="badge" style="background: rgba(245, 158, 11, 0.16); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.4); font-size: 12px; padding: 6px 12px; border-radius: 10px;">
+                                            <i class="fa-solid fa-layer-group me-1"></i> 10 Levels
+                                        </span>
+                                    </div>
+
+                                    <div class="row g-3">
+                                        <!-- 1. Total Trading Volume -->
+                                        <div class="col-xl-6 col-lg-6 col-sm-12">
+                                            <div class="withdrawal-stat-card">
+                                                <div class="withdrawal-stat-inner">
+                                                    <div class="withdrawal-stat-header">
+                                                        <div class="withdrawal-label">
+                                                            <span class="withdrawal-icon">
+                                                                <i class="fa-solid fa-cubes"></i>
+                                                            </span>
+                                                            <span>Total Trading Volume</span>
+                                                        </div>
+                                                    </div>
+                                                    <h3 class="withdrawal-amount">$
+                                                        {{ number_format($totalTeamTradingVol, 2) }}
+                                                    </h3>
+                                                    <div class="withdrawal-progress">
+                                                        <span style="width: 100%;"></span>
+                                                    </div>
+                                                    <div class="withdrawal-meta">Active + Deactive 10-level trading volume</div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- 2. Eligible Trading Volume -->
+                                        <div class="col-xl-6 col-lg-6 col-sm-12">
+                                            <div class="withdrawal-stat-card withdrawal-stat-card-trading">
+                                                <div class="withdrawal-stat-inner">
+                                                    <div class="withdrawal-stat-header">
+                                                        <div class="withdrawal-label">
+                                                            <span class="withdrawal-icon withdrawal-icon-trading" style="background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.55); color: #34D399;">
+                                                                <i class="fa-solid fa-circle-check"></i>
+                                                            </span>
+                                                            <span>Eligible Trading Volume</span>
+                                                        </div>
+                                                    </div>
+                                                    <h3 class="withdrawal-amount">$
+                                                        {{ number_format($eligibleTeamTradingVol, 2) }}
+                                                    </h3>
+                                                    <div class="withdrawal-progress withdrawal-progress-trading">
+                                                        <span style="width: {{ $totalTeamTradingVol > 0 ? min(100, max(12, ($eligibleTeamTradingVol / $totalTeamTradingVol) * 100)) : 100 }}%; background: linear-gradient(90deg, #10B981, #34D399);"></span>
+                                                    </div>
+                                                    <div class="withdrawal-meta" style="color: #6EE7B7;">Active 10-level trading volume (IB Status: {{ $ibStatusLabel }})</div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- 3. Matured Trading Volume -->
+                                        <div class="col-xl-6 col-lg-6 col-sm-12">
+                                            <div class="withdrawal-stat-card">
+                                                <div class="withdrawal-stat-inner">
+                                                    <div class="withdrawal-stat-header">
+                                                        <div class="withdrawal-label">
+                                                            <span class="withdrawal-icon" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.5); color: #F87171;">
+                                                                <i class="fa-solid fa-hourglass-end"></i>
+                                                            </span>
+                                                            <span>Matured Trading Volume</span>
+                                                        </div>
+                                                    </div>
+                                                    <h3 class="withdrawal-amount">$
+                                                        {{ number_format($maturedTeamTradingVol, 2) }}
+                                                    </h3>
+                                                    <div class="withdrawal-progress">
+                                                        <span style="width: {{ $totalTeamTradingVol > 0 ? min(100, max(12, ($maturedTeamTradingVol / $totalTeamTradingVol) * 100)) : 100 }}%; background: linear-gradient(90deg, #F59E0B, #EF4444);"></span>
+                                                    </div>
+                                                    <div class="withdrawal-meta" style="color: #FCA5A5;">Deactive 10-level trading volume</div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- 4. Achieved Trading Volume -->
+                                        <div class="col-xl-6 col-lg-6 col-sm-12">
+                                            <div class="withdrawal-stat-card">
+                                                <div class="withdrawal-stat-inner">
+                                                    <div class="withdrawal-stat-header">
+                                                        <div class="withdrawal-label">
+                                                            <span class="withdrawal-icon" style="background: rgba(59, 130, 246, 0.2); border-color: rgba(59, 130, 246, 0.55); color: #60A5FA;">
+                                                                <i class="fa-solid fa-award"></i>
+                                                            </span>
+                                                            <span>Achieved Trading Volume</span>
+                                                        </div>
+                                                    </div>
+                                                    <h3 class="withdrawal-amount">$
+                                                        {{ number_format($achievedTeamTradingVol, 2) }}
+                                                    </h3>
+                                                    <div class="withdrawal-progress">
+                                                        <span style="width: {{ $totalTeamTradingVol > 0 ? min(100, max(12, ($achievedTeamTradingVol / $totalTeamTradingVol) * 100)) : 100 }}%; background: linear-gradient(90deg, #3B82F6, #06B6D4);"></span>
+                                                    </div>
+                                                    <div class="withdrawal-meta" style="color: #93C5FD;">Total paid IB income earned</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        @endif
+
                         <!-- WITHDRAWAL OVERVIEW -->
                         <div class="col-12 mb-4">
                             <div class="card withdrawal-overview-shell">

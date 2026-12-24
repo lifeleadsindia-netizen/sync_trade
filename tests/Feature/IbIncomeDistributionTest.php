@@ -248,7 +248,7 @@ class IbIncomeDistributionTest extends TestCase
         $adminResponse->assertSee($sponsor->memberid);
         $adminResponse->assertSee($investor->memberid);
 
-        // Member views their own IB Income page and sidebar link
+        // Member views their own IB Income page and sidebar link when ib_status is Active
         $memberResponse = $this->withSession(['MEMBER_ID' => $sponsor->memberid, 'country' => 'India'])
             ->get('/member/income/ib-income');
         $memberResponse->assertOk();
@@ -256,5 +256,14 @@ class IbIncomeDistributionTest extends TestCase
         $memberResponse->assertSee($sponsor->memberid);
         $memberResponse->assertSee($investor->memberid);
         $memberResponse->assertSee('5.00%');
+
+        // Member with Deactive ib_status cannot view IB Income page and gets redirected to dashboard
+        $sponsor->ib_status = 'Deactive';
+        $sponsor->save();
+
+        $blockedResponse = $this->withSession(['MEMBER_ID' => $sponsor->memberid, 'country' => 'India'])
+            ->get('/member/income/ib-income');
+        $blockedResponse->assertRedirect('/member/dashboard');
+        $blockedResponse->assertSessionHas('failedMsg');
     }
 }

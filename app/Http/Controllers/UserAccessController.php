@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Country;
 use App\Models\MemberDetail;
+use App\Services\DappAuthService;
 use App\Services\PepeRewardService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -11,50 +12,80 @@ use Illuminate\Support\Facades\Mail;
 
 class UserAccessController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         if (session()->has('MEMBER_ID')) {
             session()->put('show_dashboard_popup', true);
 
             return redirect('member/dashboard');
-        } else {
-            return redirect('/');
         }
+
+        if (DappAuthService::isDappBrowserRequest($request)) {
+            $member = DappAuthService::restoreFromCookie($request, true);
+            if ($member) {
+                return redirect('member/dashboard?entry=login');
+            }
+        }
+
+        return redirect('/');
     }
 
     public function addressValidate(Request $request)
     {
-        $address = $request->post('address');
-        $var = MemberDetail::where('member_wallet', $address)->first();
+        $validated = $request->validate([
+            'address' => ['required', 'string', 'regex:/^0x[a-fA-F0-9]{40}$/'],
+        ]);
+
+        $address = trim((string) $validated['address']);
+        $isDapp = DappAuthService::isDappBrowserRequest($request);
+        $var = DappAuthService::findMemberByWallet($address);
         if ($var) {
-            session()->put('address', $address);
-            session()->put('country', $var->country);
-            session()->put('MEMBER_ID', $var->memberid);
-            session()->put('show_dashboard_popup', true);
-            session()->flash('show_dashboard_popup', true);
+            if ($var->status === 'Blocked') {
+                return response()->json([
+                    'code' => -1,
+                    'message' => 'Your account has been blocked. Please contact support.',
+                ]);
+            }
+
+            DappAuthService::establishSession($request, $var, $isDapp, true);
 
             return response()->json([
                 'code' => 1,
-            ]);
-        } else {
-            session()->put('address', $address);
-
-            return response()->json([
-                'code' => 0,
+                'memberid' => $var->memberid,
+                'redirect' => url('member/dashboard?entry=login'),
             ]);
         }
+
+        session()->put('address', $address);
+
+        return response()->json([
+            'code' => 0,
+            'address' => $address,
+            'redirect' => url('/member/register/'.(session('sponsorid') ?: '1')),
+        ]);
     }
 
     public function register(Request $request, $sid)
     {
-        if ($sid != 1) {
-            session()->put('sponsorid', $sid);
+        $cleanSid = strtoupper(trim((string) $sid));
+        if ($sid != 1 && $cleanSid !== '') {
+            session()->put('sponsorid', $cleanSid);
         }
-        if (! session()->has('address')) {
+
+        $isDapp = DappAuthService::isDappBrowserRequest($request);
+        if ($isDapp) {
+            $authenticatedMember = DappAuthService::restoreFromCookie($request, true);
+            if ($authenticatedMember) {
+                return redirect('member/dashboard?entry=login');
+            }
+        } elseif (! session()->has('address')) {
             return redirect('/');
         }
+
         $result['cdata'] = Country::all();
         $result['rootSponsorId'] = MemberDetail::where('sponsorid', 'Root')->value('memberid');
+        $result['walletAddress'] = session('address');
+        $result['sponsorId'] = session('sponsorid', $sid != 1 ? $cleanSid : '');
 
         return view('member.access.register')->with($result);
     }
@@ -75,7 +106,13 @@ class UserAccessController extends Controller
             'country' => 'required',
         ]);
 
-        $userAddress = session('address');
+        $userAddress = trim((string) (session('address') ?: $request->post('member_wallet')));
+        if (! preg_match('/^0x[a-fA-F0-9]{40}$/', $userAddress)) {
+            session()->flash('failedMsg', 'Please connect your DApp wallet on BNB Smart Chain before completing registration.');
+
+            return redirect()->back()->withInput();
+        }
+        session()->put('address', $userAddress);
         $email = $request->post('email');
         $mobile = $request->post('mobile');
         $phoneCode = $request->post('phone_code');
@@ -115,7 +152,7 @@ class UserAccessController extends Controller
 
         if ($spon) {
 
-            $check2 = MemberDetail::where('member_wallet', $userAddress)->first();
+            $check2 = DappAuthService::findMemberByWallet($userAddress);
             if (! $check2) {
                 $var = new MemberDetail;
                 // $var->memberid = $cou_code.$mobile;
@@ -127,6 +164,7 @@ class UserAccessController extends Controller
                 $var->mobile = $request->post('mobile');
                 $var->phonecode = $phoneCode;
                 $var->country = $country;
+                $var->ib_status = 'Deactive';
                 $var->save();
 
                 // Rule 2: Direct referral registration (inactive) awards 500 PEPE tokens to direct sponsor
@@ -168,20 +206,13 @@ class UserAccessController extends Controller
                         ]);
                     }
                 }
-                $request->session()->put('name', $request->post('name'));
-                $request->session()->put('userid', $userid);
-                $request->session()->put('email', $email);
-                $request->session()->put('mobile', $mobile);
-                $request->session()->put('country', $country);
-                session()->put('show_dashboard_popup', true);
-                session()->flash('show_dashboard_popup', true);
-                session()->put('MEMBER_ID', $var->memberid);
-                session()->put('country', $var->country);
+                $isDapp = DappAuthService::isDappBrowserRequest($request);
+                DappAuthService::establishSession($request, $data, $isDapp, true);
                 session()->flash('successMsg', 'Your account has been created successfully. Please check your credentials for login details.');
 
                 updateUpline($sponsorid, $data->memberid);
 
-                return redirect('member/dashboard');
+                return redirect($isDapp ? 'member/dashboard?entry=login' : 'member/dashboard');
             } else {
                 session()->flash('failedMsg', 'This user is already registered');
 

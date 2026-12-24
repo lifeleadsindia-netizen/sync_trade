@@ -10,7 +10,7 @@ class MemberDetail extends Model
     protected $guarded = [];
 
     protected $attributes = [
-        'ib_status' => 'Active',
+        'ib_status' => 'Deactive',
         'deposit_status' => 'Active',
         'package_status' => 'Active',
         'withdrawal_status' => 'Active',

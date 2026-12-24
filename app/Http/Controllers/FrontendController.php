@@ -2,10 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\DappAuthService;
+use Illuminate\Http\Request;
+
 class FrontendController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return view('frontend.index');
+        if (! $request->boolean('logged_out') && DappAuthService::isDappBrowserRequest($request)) {
+            $member = DappAuthService::restoreFromCookie($request, true);
+            if ($member) {
+                return redirect('member/dashboard?entry=login');
+            }
+        }
+
+        return view('frontend.index', [
+            'sponsorId' => session('sponsorid', '1'),
+            'loggedOut' => $request->boolean('logged_out'),
+        ]);
     }
 }

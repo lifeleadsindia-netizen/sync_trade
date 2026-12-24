@@ -1526,7 +1526,12 @@
                         <li><a href="{{ url('member/income/daily-team-investment-share') }}">Daily Team
                                 Investment Share</a></li>
                         <li><a href="{{ url('member/income/hero-of-the-month') }}">Hero of the Month</a></li>
-                        <li><a href="{{ url('member/income/ib-income') }}">IB Income</a></li>
+                        @php
+                            $headerMemberForIb = $data ?? (session('MEMBER_ID') ? getAllData(session('MEMBER_ID')) : null);
+                        @endphp
+                        @if ($headerMemberForIb && (($headerMemberForIb['ib_status'] ?? 'Active') === 'Active'))
+                            <li><a href="{{ url('member/income/ib-income') }}">IB Income</a></li>
+                        @endif
                         {{-- <li><a href="{{ url('member/income/partnership-income') }}">Partnership Income</a>
                         </li> --}}
                     </ul>

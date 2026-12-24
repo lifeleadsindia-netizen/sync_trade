@@ -58,8 +58,15 @@ class IncomeController extends Controller
 
     public function ibIncome()
     {
-        $result['data'] = MemberDetail::where('memberid', session('MEMBER_ID'))->first();
-        $result['ibData'] = IbIncome::where([['memberid', $result['data']['memberid']], ['status', 'Paid']])->orderby('created_at', 'desc')->get();
+        $member = MemberDetail::where('memberid', session('MEMBER_ID'))->first();
+        if (! $member || ! $member->isIbActive()) {
+            session()->flash('failedMsg', 'IB Income is not active for your account.');
+
+            return redirect('/member/dashboard');
+        }
+
+        $result['data'] = $member;
+        $result['ibData'] = IbIncome::where([['memberid', $member->memberid], ['status', 'Paid']])->orderby('created_at', 'desc')->get();
 
         return view('member.income.ib-incomes')->with($result);
     }

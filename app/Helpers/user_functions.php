@@ -5,6 +5,7 @@ use App\Models\Country;
 use App\Models\DirectIncome;
 use App\Models\HeroOfTheMonthReward;
 use App\Models\IbIncome;
+use App\Models\IbRate;
 use App\Models\LevelIncome;
 use App\Models\MemberDetail;
 use App\Models\PackageDistribution;
@@ -73,16 +74,16 @@ function updateUpline($sponsorid, $memberid)
         $pool = UplineMember::where('memberid', $sponsorid)->first();
         $var = new UplineMember;
         $var->memberid = $memberid;
-        $var->upline_1 = $pool->memberid;
-        $var->upline_2 = $pool->upline_1;
-        $var->upline_3 = $pool->upline_2;
-        $var->upline_4 = $pool->upline_3;
-        $var->upline_5 = $pool->upline_4;
-        $var->upline_6 = $pool->upline_5;
-        $var->upline_7 = $pool->upline_6;
-        $var->upline_8 = $pool->upline_7;
-        $var->upline_9 = $pool->upline_8;
-        $var->upline_10 = $pool->upline_9;
+        $var->upline_1 = $pool ? $pool->memberid : $sponsorid;
+        $var->upline_2 = $pool->upline_1 ?? null;
+        $var->upline_3 = $pool->upline_2 ?? null;
+        $var->upline_4 = $pool->upline_3 ?? null;
+        $var->upline_5 = $pool->upline_4 ?? null;
+        $var->upline_6 = $pool->upline_5 ?? null;
+        $var->upline_7 = $pool->upline_6 ?? null;
+        $var->upline_8 = $pool->upline_7 ?? null;
+        $var->upline_9 = $pool->upline_8 ?? null;
+        $var->upline_10 = $pool->upline_9 ?? null;
         $var->save();
     }
 }
@@ -316,6 +317,121 @@ function totalLevelMembers($memberid)
             $q->orWhere('upline_' . $i, $memberid);
         }
     })->count();
+}
+
+/**
+ * Calculate 10-level team trading volume weighted by dynamic IB level rates for a given staking status.
+ */
+function teamTradingVolumeByStatus(string $memberid, string $stakingStatus = 'Active'): float
+{
+    if (empty($memberid)) {
+        return 0.0;
+    }
+
+    $levelRates = IbRate::getLevelRates();
+
+    $uplineRows = UplineMember::where(function ($q) use ($memberid) {
+        for ($i = 1; $i <= 10; $i++) {
+            $q->orWhere('upline_' . $i, $memberid);
+        }
+    })->get(['memberid', 'upline_1', 'upline_2', 'upline_3', 'upline_4', 'upline_5', 'upline_6', 'upline_7', 'upline_8', 'upline_9', 'upline_10']);
+
+    if ($uplineRows->isEmpty()) {
+        return 0.0;
+    }
+
+    $memberLevels = [];
+    foreach ($uplineRows as $row) {
+        for ($i = 1; $i <= 10; $i++) {
+            if (strcasecmp((string) ($row->{'upline_' . $i} ?? ''), $memberid) === 0) {
+                $memberLevels[strtolower((string) $row->memberid)] = [
+                    'memberid' => (string) $row->memberid,
+                    'level' => $i,
+                ];
+                break;
+            }
+        }
+    }
+
+    if (empty($memberLevels)) {
+        return 0.0;
+    }
+
+    $rawTeamIds = array_column($memberLevels, 'memberid');
+    $stakingTotals = StakingDetail::whereIn('memberid', $rawTeamIds)
+        ->where('status', $stakingStatus)
+        ->selectRaw('LOWER(memberid) as member_key, SUM(COALESCE(trading_wallet_amount, 0)) as total_trading_amount')
+        ->groupBy('member_key')
+        ->pluck('total_trading_amount', 'member_key');
+
+    $totalVolume = 0.0;
+    foreach ($memberLevels as $memberKey => $meta) {
+        $tradingAmount = (float) ($stakingTotals[$memberKey] ?? 0);
+        if ($tradingAmount <= 0) {
+            continue;
+        }
+        $rate = (float) ($levelRates[$meta['level']] ?? 0);
+        $totalVolume += ($tradingAmount * $rate) / 100;
+    }
+
+    return round($totalVolume, 4);
+}
+
+/**
+ * Get total active 10-level team trading volume using dynamic IB level rates.
+ */
+function totalTeamTradingVolume($memberid): float
+{
+    return teamTradingVolumeByStatus((string) $memberid, 'Active');
+}
+
+/**
+ * Get total deactive 10-level team trading volume using dynamic IB level rates.
+ */
+function totalDeactiveTeamTradingVolume($memberid): float
+{
+    return teamTradingVolumeByStatus((string) $memberid, 'Deactive');
+}
+
+/**
+ * Get combined (Active + Deactive) 10-level team trading volume.
+ */
+function totalCombinedTeamTradingVolume($memberid): float
+{
+    return round(totalTeamTradingVolume($memberid) + totalDeactiveTeamTradingVolume($memberid), 4);
+}
+
+/**
+ * Get achieved trading volume (total paid IB income from ib_incomes).
+ */
+function totalAchievedTeamTradingVolume($memberid): float
+{
+    return round((float) totalMemberIbIncome($memberid), 4);
+}
+
+/**
+ * Get matured trading volume (deactive 10-level staking trading volume).
+ */
+function totalMaturedTeamTradingVolume($memberid): float
+{
+    return totalDeactiveTeamTradingVolume($memberid);
+}
+
+/**
+ * Get eligible trading volume (active 10-level staking trading volume if member IB status is Active, else 0).
+ */
+function totalEligibleTeamTradingVolume($memberid): float
+{
+    if (empty($memberid)) {
+        return 0.0;
+    }
+
+    $member = MemberDetail::where('memberid', $memberid)->first(['ib_status']);
+    if (! $member || ($member->ib_status ?? 'Active') !== 'Active') {
+        return 0.0;
+    }
+
+    return totalTeamTradingVolume($memberid);
 }
 
 function getSponsorid($memberid)

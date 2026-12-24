@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\MemberDetail;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -14,7 +13,7 @@ class RegistrationOtpTest extends TestCase
     public function test_registration_view_renders_correct_otp_urls(): void
     {
         $response = $this->withSession([
-            'address' => '0x9999999999999999999999999999999999999999',
+            'verified_wallet' => '0x9999999999999999999999999999999999999999',
         ])->get('/member/register/1');
 
         $response->assertStatus(200);
@@ -39,7 +38,7 @@ class RegistrationOtpTest extends TestCase
     {
         Mail::fake();
 
-        $email = 'unit_test_' . time() . '@example.com';
+        $email = 'unit_test_'.time().'@example.com';
 
         $response = $this->postJson('/send_register_otp', [
             'email' => $email,
@@ -145,8 +144,8 @@ class RegistrationOtpTest extends TestCase
 
         $text = view('member.mails.mail-text', $mailData)->render();
 
-        $expectedNotice = 'Login Notice:' . "\n" .
-            'Please login using DApp Browser in your Register Wallet, the registered wallet address is "' . $memberWallet . '".' . "\n" .
+        $expectedNotice = 'Login Notice:'."\n".
+            'Please login using DApp Browser in your Register Wallet, the registered wallet address is "'.$memberWallet.'".'."\n".
             'Please choose BNB (BEP20/BSC Smartchain) network to access the our website https://syncfx.trade';
 
         $this->assertStringStartsWith('Login Notice:', trim($text));

@@ -234,6 +234,8 @@ Route::group(['prefix' => 'hdgteyusjasget', 'middleware' => 'AdminAuth'], functi
 
 // Member Routes
 Route::get('/member/register/{id}', [UserAccessController::class, 'register']);
+Route::post('/walletNonce', [UserAccessController::class, 'walletNonce'])->name('walletNonce');
+Route::post('/walletLoginNonce', [UserAccessController::class, 'walletLoginNonce'])->name('walletLoginNonce');
 Route::post('/addressValidate', [UserAccessController::class, 'addressValidate'])->name('addressValidate');
 Route::post('/userRegister', [UserAccessController::class, 'userRegister'])->name('userRegister');
 Route::get('/member', [UserAccessController::class, 'index']);

@@ -165,7 +165,7 @@
 
                     <!-- Connected Wallet & Default BNB Network Status -->
                     @php
-                        $initialWallet = old('member_wallet', $walletAddress ?? session('address'));
+                        $initialWallet = $walletAddress;
                     @endphp
                     <div class="mb-6 space-y-3">
                         <div
@@ -988,7 +988,33 @@
             if (inputEl) inputEl.value = enabled ? '1' : '0';
         }
 
-        async function syncWalletWithBackend(address, dappMode = false) {
+        let verifiedWallet = @json(strtolower((string) $walletAddress));
+
+        /* Proves wallet ownership: the server issues a one-time message and the wallet signs it (no gas). */
+        async function signRegisterChallenge(provider, address) {
+            const res = await fetch("{{ route('walletNonce') }}", {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                },
+                body: new URLSearchParams({ address: address, _token: '{{ csrf_token() }}' })
+            });
+            if (!res.ok) throw new Error('Could not start wallet verification.');
+            const { message } = await res.json();
+            const hexMessage = '0x' + Array.from(new TextEncoder().encode(message), b => b.toString(16).padStart(2, '0')).join('');
+            return provider.request({ method: 'personal_sign', params: [hexMessage, address] });
+        }
+
+        async function syncWalletWithBackend(address, dappMode, provider) {
+            if (verifiedWallet && verifiedWallet === address.toLowerCase()) {
+                setRegisterWalletUi(address, true);
+                return false;
+            }
+            const signature = await signRegisterChallenge(provider, address);
             const res = await fetch("{{ route('addressValidate') }}", {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -1000,15 +1026,20 @@
                 },
                 body: new URLSearchParams({
                     address: address,
+                    signature: signature,
                     is_dapp_browser: dappMode ? '1' : '0',
                     _token: '{{ csrf_token() }}'
                 })
             });
             const data = await res.json();
+            if (!res.ok || data.code < 0) {
+                throw new Error(data.message || 'Wallet verification failed.');
+            }
             if (data.code === 1) {
                 window.location.replace(data.redirect || "{{ url('member/dashboard?entry=login') }}");
                 return true;
             }
+            verifiedWallet = address.toLowerCase();
             setRegisterWalletUi(address, true);
             return false;
         }
@@ -1030,22 +1061,24 @@
                 }
 
                 await switchToBnbNetwork(false);
-                const redirected = await syncWalletWithBackend(accs[0], dappMode);
+                const redirected = await syncWalletWithBackend(accs[0], dappMode, provider);
                 if (!redirected && provider.on && !provider.__stRegisterBound) {
                     provider.__stRegisterBound = true;
                     provider.on('chainChanged', newChainId => setNetworkBadge(isBscNetworkId(newChainId)));
                     provider.on('accountsChanged', newAccs => {
                         if (newAccs && newAccs[0]) {
-                            syncWalletWithBackend(newAccs[0], dappMode);
+                            syncWalletWithBackend(newAccs[0], dappMode, provider)
+                                .catch(err => console.error('Wallet verification error:', err));
                         }
                     });
                 }
             } catch (err) {
+                if (!verifiedWallet) setRegisterWalletUi('', false);
                 if (fromUserClick && typeof Swal !== 'undefined') {
                     Swal.fire({
                         icon: 'warning',
                         title: 'Wallet Connection Needed',
-                        text: 'Please approve the wallet connection request inside your Web3 Wallet.',
+                        text: 'Please approve the connection and sign the message inside your Web3 Wallet. No gas fee is charged.',
                         confirmButtonColor: '#F59E0B'
                     });
                 }
@@ -1144,6 +1177,13 @@
                     sessionStorage.setItem('st_selected_wallet', wallets[0].key);
                 } catch (e) {}
                 await connectRegisterProvider(wallets[0].provider, dappMode, fromUserClick);
+                return;
+            }
+
+            // Inside a wallet's own browser every injected provider belongs to that wallet, so never ask again.
+            if (dappMode) {
+                const own = wallets.find(w => w.provider === window.ethereum) || wallets[0];
+                await connectRegisterProvider(own.provider, dappMode, fromUserClick);
                 return;
             }
 

@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'walletconnect' => [
+        'project_id' => env('WALLETCONNECT_PROJECT_ID'),
+    ],
+
 ];

@@ -2511,6 +2511,7 @@
     const short = a => a.slice(0, 6) + '…' + a.slice(-4);
     const isMemberAuthenticated = @json(session()->has('MEMBER_ID'));
     const memberDashboardUrl = @json(url('member/dashboard?entry=login'));
+    const sponsorId = @json((string) $sponsorId);
     const registerBaseUrl = @json(url('/member/register/' . ($sponsorId ?? session('sponsorid', '1'))));
     const wasExplicitlyLoggedOut = @json((bool) ($loggedOut ?? false));
 
@@ -2713,6 +2714,279 @@
       modal.setAttribute('aria-hidden', 'false');
     }
 
+    /* On Android an intent link pinned to the app's package opens the installed app; elsewhere use the app's own scheme. */
+    function buildAppLink(scheme, path, androidPackage, fallbackUrl) {
+      if (/Android/i.test(navigator.userAgent || '')) {
+        return 'intent://' + path + '#Intent;scheme=' + scheme + ';package=' + androidPackage +
+          ';S.browser_fallback_url=' + encodeURIComponent(fallbackUrl) + ';end';
+      }
+      return scheme + '://' + path;
+    }
+
+    function copyTextNow(text) {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed; top:0; opacity:0;';
+      document.body.appendChild(field);
+      field.select();
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (err) {}
+      field.remove();
+      return copied;
+    }
+
+    /* Trust Wallet 26.47.17+ opens but ignores the page address in deep links, so the user pastes it there. */
+    function showTrustWalletSteps(wallet, pageUrl, linkCopied = false) {
+      const listEl = document.getElementById('walletSelectorList');
+      if (!listEl) return;
+
+      listEl.innerHTML = `
+        <div style="text-align:left; font-size:.9rem; line-height:1.6;">
+          <b>Website did not open in Trust Wallet?</b>
+          <ol style="margin:8px 0 12px 18px; padding:0;">
+            <li>${linkCopied ? 'The website link is already copied.' : 'Copy the website link below.'}</li>
+            <li>Open Trust Wallet and tap the search icon.</li>
+            <li>Paste the link and open it.</li>
+          </ol>
+          <input type="text" id="trustPageUrl" readonly style="width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.06); color:inherit; font-size:.8rem;">
+        </div>
+        <button type="button" id="trustCopyBtn" class="wallet-picker-item" style="justify-content:center;">${linkCopied ? 'Link Copied ✓' : 'Copy Link'}</button>
+        <a id="trustOpenBtn" class="wallet-picker-item" style="justify-content:center;">Open Trust Wallet →</a>
+      `;
+      const input = document.getElementById('trustPageUrl');
+      input.value = pageUrl;
+      document.getElementById('trustOpenBtn').href = wallet.deepLink;
+      document.getElementById('trustCopyBtn').addEventListener('click', async e => {
+        const button = e.currentTarget;
+        let copied = false;
+        try {
+          await navigator.clipboard.writeText(pageUrl);
+          copied = true;
+        } catch (err) {
+          input.select();
+          copied = document.execCommand('copy');
+        }
+        button.textContent = copied ? 'Link Copied ✓' : 'Press and hold the link to copy';
+      });
+    }
+
+    const walletConnectProjectId = @json((string) config('services.walletconnect.project_id'));
+    const walletConnectBufferShimUrl = @json(asset('front_assets/vendor/walletconnect/buffer-shim.js'));
+    const walletConnectScriptUrl = @json(asset('front_assets/vendor/walletconnect/sign-client-2.21.0.umd.js'));
+    const walletReturnUrl = @json(asset('wallet-return.html'));
+    let walletConnectClient = null;
+
+    /* Tells the wallet return page (opened in another tab) how far the login is. */
+    function setWalletLoginState(step, url = '', wallet = 'Trust Wallet') {
+      try {
+        localStorage.setItem('st_wallet_login', JSON.stringify({ step, url, wallet, at: Date.now() }));
+      } catch (e) {}
+    }
+
+    const trustRequestMaxAgeMs = 4 * 60 * 1000;
+    let trustRequest = null;
+    let trustPlainConnect = false;
+
+    async function createTrustRequest() {
+      const client = await getWalletConnectClient();
+      if (trustPlainConnect) {
+        const { uri, approval } = await client.connect({
+          optionalNamespaces: {
+            eip155: {
+              chains: ['eip155:56'],
+              methods: ['personal_sign'],
+              events: ['accountsChanged', 'chainChanged']
+            }
+          }
+        });
+        return { client, uri, response: async () => ({ session: await approval() }) };
+      }
+
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+      const nonceResponse = await fetch("{{ route('walletLoginNonce') }}", {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken }
+      });
+      if (!nonceResponse.ok) throw new Error('Could not start wallet verification.');
+      const { nonce } = await nonceResponse.json();
+
+      // Connect and sign in one approval. Wallets without support get a normal connect request instead.
+      const { uri, response } = await client.authenticate({
+        chains: ['eip155:56'],
+        domain: window.location.host,
+        uri: window.location.origin,
+        nonce,
+        statement: 'Sign in to prove you own this wallet. It costs no gas and sends no transaction.'
+      });
+      return { client, uri, response };
+    }
+
+    /* Prepared when the wallet list opens, so tapping Trust Wallet can open the app straight away. */
+    function prepareTrustRequest() {
+      if (trustRequest && Date.now() - trustRequest.createdAt < trustRequestMaxAgeMs) return trustRequest;
+      const entry = { createdAt: Date.now(), ready: null };
+      entry.promise = createTrustRequest().then(request => {
+        // Start listening now; the result is awaited later, only if the user picks Trust Wallet.
+        const result = request.response();
+        result.catch(() => {});
+        entry.ready = { client: request.client, uri: request.uri, result };
+        return entry.ready;
+      });
+      entry.promise.catch(() => {
+        if (trustRequest === entry) trustRequest = null;
+      });
+      trustRequest = entry;
+      return entry;
+    }
+
+    async function getWalletConnectClient() {
+      if (walletConnectClient) return walletConnectClient;
+      if (!window['@walletconnect/sign-client']) {
+        for (const src of [walletConnectBufferShimUrl, walletConnectScriptUrl]) {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = src;
+            script.onload = resolve;
+            script.onerror = () => reject(new Error('WalletConnect could not be loaded.'));
+            document.head.appendChild(script);
+          });
+        }
+      }
+      walletConnectClient = await window['@walletconnect/sign-client'].SignClient.init({
+        projectId: walletConnectProjectId,
+        metadata: {
+          name: 'SYNC TRADE',
+          description: 'SYNC TRADE wallet login',
+          url: window.location.origin,
+          icons: [],
+          // Where the wallet sends the user after approval. The page picks up the login finished by this tab.
+          redirect: { native: walletReturnUrl, universal: walletReturnUrl }
+        }
+      });
+      return walletConnectClient;
+    }
+
+    function trustWalletConnectLink(query) {
+      if (/Android/i.test(navigator.userAgent || '')) {
+        return buildAppLink('trust', 'wc?' + query, 'com.wallet.crypto.trustapp', 'https://trustwallet.com/download');
+      }
+      return 'https://link.trustwallet.com/wc?' + query;
+    }
+
+    function showTrustConnectStep(title, detail, href = '') {
+      const listEl = document.getElementById('walletSelectorList');
+      if (!listEl) return;
+      listEl.innerHTML = `
+        <div style="text-align:center; font-size:.9rem; line-height:1.6;">
+          <b id="trustStepTitle"></b>
+          <p id="trustStepDetail" style="margin:6px 0 12px;"></p>
+        </div>
+        <a id="trustStepLink" class="wallet-picker-item" style="justify-content:center;">Open Trust Wallet →</a>
+      `;
+      document.getElementById('trustStepTitle').textContent = title;
+      document.getElementById('trustStepDetail').textContent = detail;
+      const link = document.getElementById('trustStepLink');
+      if (href) {
+        link.href = href;
+      } else {
+        link.style.display = 'none';
+      }
+    }
+
+    function withTimeout(promise, ms) {
+      return Promise.race([
+        promise,
+        new Promise((resolve, reject) => setTimeout(() => reject(new Error('WalletConnect timed out.')), ms))
+      ]);
+    }
+
+    /* Connects and signs through WalletConnect: the page stays in this browser and Trust Wallet only approves. */
+    async function connectTrustWithWalletConnect(wallet, pageUrl) {
+      const entry = prepareTrustRequest();
+      const appLinkFor = uri => trustWalletConnectLink('uri=' + encodeURIComponent(uri));
+      const showApprove = uri => showTrustConnectStep(
+        'Approve in Trust Wallet',
+        'Tap Connect and stay in Trust Wallet for a moment. If it asks you to sign, approve that too.',
+        appLinkFor(uri)
+      );
+      setWalletLoginState('started');
+      if (entry.ready) {
+        // The tapped link is opening the app right now; replace it only after that.
+        const readyUri = entry.ready.uri;
+        setTimeout(() => {
+          if (trustRequest === entry) showApprove(readyUri);
+        }, 300);
+      } else {
+        showTrustConnectStep('Please wait', 'Preparing a secure connection…');
+      }
+      if (entry.handled) return;
+      entry.handled = true;
+      try {
+        const wasReady = entry.ready !== null;
+        const { client, uri, result } = await withTimeout(entry.promise, 20000);
+        if (!wasReady) {
+          showApprove(uri);
+          // iOS only opens the app from a real tap, so the button is used there.
+          if (/Android/i.test(navigator.userAgent || '')) window.location.href = appLinkFor(uri);
+        }
+
+        const { auths, session } = await result;
+        if (trustRequest === entry) trustRequest = null;
+        if (auths && auths.length) {
+          const { p: payload, s: proof } = auths[0];
+          const signedAddress = payload.iss.split(':').pop();
+          setConnected(signedAddress);
+          const verified = await validateAndRedirect(signedAddress, false, 0, {
+            message: client.formatAuthMessage({ request: payload, iss: payload.iss }),
+            signature: proof.s
+          });
+          if (session) client.disconnect({ topic: session.topic, reason: { code: 6000, message: 'Login finished' } }).catch(() => {});
+          if (!verified) throw new Error('Wallet signature was not accepted.');
+          return;
+        }
+
+        const accounts = (session.namespaces.eip155 && session.namespaces.eip155.accounts) || [];
+        const bscAccount = accounts.find(a => a.startsWith('eip155:56:'));
+        if (!bscAccount) throw new Error('BNB Smart Chain was not approved.');
+        const address = bscAccount.split(':')[2];
+
+        client.once('session_request_sent', event => {
+          const signLink = trustWalletConnectLink('requestId=' + event.id + '&sessionTopic=' + session.topic);
+          setWalletLoginState('sign', signLink);
+          showTrustConnectStep('One step left: Sign', 'Sign the message in Trust Wallet. No gas fee is charged.', signLink);
+        });
+
+        let signError = null;
+        activeProvider = {
+          request: async request => {
+            try {
+              return await client.request({ topic: session.topic, chainId: 'eip155:56', request });
+            } catch (err) {
+              signError = err;
+              throw err;
+            }
+          }
+        };
+        setConnected(address);
+        const verified = await validateAndRedirect(address, false);
+        client.disconnect({ topic: session.topic, reason: { code: 6000, message: 'Login finished' } }).catch(() => {});
+        if (signError) throw signError;
+        if (!verified) throw new Error('Wallet signature was not accepted.');
+      } catch (err) {
+        console.error('WalletConnect error:', err);
+        if (trustRequest && trustRequest !== entry) return; // An older request expired; a newer one is in use.
+        trustRequest = null;
+        trustPlainConnect = true;
+        setWalletLoginState('failed');
+        toast('Trust Wallet connection did not finish. You can use the link instead.');
+        showTrustWalletSteps(wallet, pageUrl);
+      }
+    }
+
     function openMobileWalletAppModal() {
       const modal = document.getElementById('walletSelectorOverlay');
       const listEl = document.getElementById('walletSelectorList');
@@ -2721,6 +2995,9 @@
       const deepLinkUrlObj = new URL(window.location.href);
       deepLinkUrlObj.searchParams.delete('logged_out');
       deepLinkUrlObj.searchParams.set('autoconnect', '1');
+      if (sponsorId && sponsorId !== '1') {
+        deepLinkUrlObj.searchParams.set('ref', sponsorId);
+      }
       const currentUrl = deepLinkUrlObj.toString();
       const strippedUrl = currentUrl.replace(/^https?:\/\//i, '');
       const mobileWallets = [
@@ -2728,7 +3005,12 @@
           key: 'safepal',
           name: 'SafePal',
           shortCode: 'SP',
-          deepLink: 'https://link.safepal.io/dapp?url=' + encodeURIComponent(currentUrl)
+          deepLink: buildAppLink(
+            'safepalwallet',
+            'dapp?url=' + encodeURIComponent(currentUrl) + '&lang=en',
+            'io.safepal.wallet',
+            'https://link.safepal.io/dapp?url=' + encodeURIComponent(currentUrl)
+          )
         },
         {
           key: 'tokenpocket',
@@ -2740,15 +3022,28 @@
           key: 'metamask',
           name: 'MetaMask',
           shortCode: 'MM',
-          deepLink: 'https://metamask.app.link/dapp/' + strippedUrl
+          deepLink: 'https://link.metamask.io/dapp/' + strippedUrl
         },
         {
           key: 'trust',
           name: 'Trust Wallet',
           shortCode: 'TW',
-          deepLink: 'trust://open_url?coin_id=20000714&url=' + encodeURIComponent(currentUrl)
+          deepLink: buildAppLink(
+            'trust',
+            'open_url?coin_id=20000714&url=' + encodeURIComponent(currentUrl),
+            'com.wallet.crypto.trustapp',
+            'https://trustwallet.com/download'
+          )
         }
       ];
+
+      // Separate script: if it is missing, the other wallets fall back to their plain app links.
+      const otherLogins = walletConnectProjectId && typeof walletLogins !== 'undefined' ? walletLogins : null;
+      if (walletConnectProjectId) prepareTrustRequest();
+      if (otherLogins) otherLogins.prepareAll();
+
+      const subtitleEl = modal.querySelector('.dapp-sub');
+      if (subtitleEl) subtitleEl.textContent = otherLogins ? 'Choose a wallet and approve the login in its app.' : 'Choose a wallet. This website will open inside its app.';
 
       listEl.innerHTML = '';
       mobileWallets.forEach(wallet => {
@@ -2762,7 +3057,28 @@
           </span>
           <span class="wallet-picker-arrow">Open App →</span>
         `;
-        link.addEventListener('click', () => {
+        link.addEventListener('click', e => {
+          if (otherLogins && otherLogins.has(wallet.key)) {
+            otherLogins.start(wallet.key, e, link, wallet.deepLink);
+            return;
+          }
+          if (otherLogins) otherLogins.leave();
+          if (wallet.key === 'trust') {
+            if (walletConnectProjectId) {
+              const { ready } = prepareTrustRequest();
+              if (ready) {
+                link.href = trustWalletConnectLink('uri=' + encodeURIComponent(ready.uri));
+              } else {
+                e.preventDefault();
+              }
+              connectTrustWithWalletConnect(wallet, currentUrl);
+              return;
+            }
+            // The app opens straight away; the help below is only seen if the user has to come back.
+            const linkCopied = copyTextNow(currentUrl);
+            setTimeout(() => showTrustWalletSteps(wallet, currentUrl, linkCopied), 300);
+            return;
+          }
           closeWalletSelectorModal();
           let appOpened = false;
           const onHide = () => {
@@ -2901,17 +3217,49 @@
       }
     }
 
+    let activeProvider = null;
+
+    /* Proves wallet ownership: the server issues a one-time message and the wallet signs it (no gas). */
+    async function signWalletChallenge(provider, address, csrfToken) {
+      const response = await fetch("{{ route('walletNonce') }}", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "X-Requested-With": "XMLHttpRequest",
+          "Accept": "application/json",
+          "X-CSRF-TOKEN": csrfToken
+        },
+        body: new URLSearchParams({ "address": address, "_token": csrfToken })
+      });
+      if (!response.ok) {
+        const error = new Error('Could not start wallet verification.');
+        error.httpStatus = response.status;
+        throw error;
+      }
+      const { message } = await response.json();
+      const hexMessage = '0x' + Array.from(new TextEncoder().encode(message), b => b.toString(16).padStart(2, '0')).join('');
+      return provider.request({ method: 'personal_sign', params: [hexMessage, address] });
+    }
+
     let isValidating = false;
-    async function validateAndRedirect(address, isDappMode = false, retryCount = 0) {
+    /* walletProof: message and signature already given by the wallet. Resolves to true once the server accepted the wallet. */
+    async function validateAndRedirect(address, isDappMode = false, retryCount = 0, walletProof = null) {
       if (isValidating) {
-        return;
+        return false;
       }
       isValidating = true;
-      toast('Connected: ' + short(address) + '. Validating member status…');
+      toast('Connected: ' + short(address) + (walletProof ? '. Logging you in…' : '. Please sign the message in your wallet…'));
       const csrfMeta = document.querySelector('meta[name="csrf-token"]');
       const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
 
       try {
+        if (isDappMode) {
+          showDappOverlay('Verify Your Wallet', 'Please tap Sign in your wallet to continue. No gas fee is charged.', false, false);
+        }
+        const signature = walletProof
+          ? walletProof.signature
+          : await signWalletChallenge(activeProvider || getProvider(), address, csrfToken);
         const response = await fetch("{{ route('addressValidate') }}", {
           method: "POST",
           credentials: "same-origin",
@@ -2923,7 +3271,10 @@
           },
           body: new URLSearchParams({
             "address": address,
+            "signature": signature,
             "is_dapp_browser": isDappMode ? "1" : "0",
+            ...(walletProof ? { "message": walletProof.message } : {}),
+            ...(walletProof && walletProof.wallet ? { "wallet": walletProof.wallet } : {}),
             "_token": csrfToken
           })
         });
@@ -2931,10 +3282,19 @@
         if (response.status === 419 && retryCount < 1) {
           isValidating = false;
           window.location.reload();
-          return;
+          return false;
         }
 
         const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.message || 'Wallet verification failed.');
+        }
+
+        if (data.code === 1 || data.code === 0) {
+          setWalletLoginState('done', data.redirect || (data.code === 1 ? memberDashboardUrl : registerBaseUrl));
+        } else {
+          setWalletLoginState('failed');
+        }
 
         if (data.code === 1) {
           if (isDappMode) {
@@ -2957,21 +3317,34 @@
           }
           toast('New wallet detected. Redirecting to Member Registration…');
           setTimeout(() => {
-            window.location.replace(isDappMode ? (data.redirect || registerBaseUrl) : "{{ url('/member/register/1') }}");
+            window.location.replace(data.redirect || registerBaseUrl);
           }, isDappMode ? 150 : 500);
         }
+        return true;
       } catch (err) {
         isValidating = false;
         console.error("Address validation error:", err);
-        if (isDappMode) {
-          showDappOverlay('Connection Issue', 'Could not verify your wallet right now. Please tap below to retry.', true, true);
+        if (err && err.httpStatus === 419 && retryCount < 1) {
+          window.location.reload();
+          return false;
         }
-        toast('Validation error. Please try again.');
+        const rejected = err && (err.code === 4001 || String(err.message || '').toLowerCase().includes('reject'));
+        if (isDappMode) {
+          showDappOverlay(
+            rejected ? 'Signature Required' : 'Connection Issue',
+            rejected ? 'Sign the message to prove this wallet is yours. Tap below to try again.' : 'Could not verify your wallet right now. Please tap below to retry.',
+            true,
+            true
+          );
+        }
+        toast(rejected ? 'Signature request rejected.' : 'Validation error. Please try again.');
+        return false;
       }
     }
 
     async function connectWithProvider(provider, dappMode = false, walletLabel = '') {
       setDappFlagCookie(dappMode);
+      activeProvider = provider;
 
       try {
         let accs = [];
@@ -2999,7 +3372,10 @@
         if (dappMode) {
           showDappOverlay('BNB Smart Chain', 'Setting BNB Smart Chain network and verifying your account…', false, false);
         }
-        await ensureBscNetwork(provider);
+        // MetaMask shows one more popup for a network change, and signing in does not need it.
+        if (!/MetaMaskMobile/i.test(navigator.userAgent || '')) {
+          await ensureBscNetwork(provider);
+        }
 
         if (provider && provider.on && !provider.__stAccountsBound) {
           provider.__stAccountsBound = true;
@@ -3063,6 +3439,13 @@
           sessionStorage.setItem('st_selected_wallet', wallets[0].key);
         } catch (e) {}
         await connectWithProvider(wallets[0].provider, dappMode, wallets[0].name);
+        return;
+      }
+
+      // Inside a wallet's own browser every injected provider belongs to that wallet, so never ask again.
+      if (isMobileDappEnvironment()) {
+        const own = wallets.find(w => w.provider === window.ethereum) || wallets[0];
+        await connectWithProvider(own.provider, dappMode, own.name);
         return;
       }
 
@@ -3496,6 +3879,7 @@
       draw();
     })();
   </script>
+  @include('frontend.wallet-logins')
 
   {{-- Tawk.to Style Apollo AI Chatbot Widget --}}
   @include('frontend.chatbot')

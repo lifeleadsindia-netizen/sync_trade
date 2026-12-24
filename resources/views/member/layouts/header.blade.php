@@ -1611,7 +1611,7 @@
                         <li><a href="{{ url('/member/level-details') }}">Level Details</a></li>
                     </ul>
                 </li>
-                <li>
+                {{-- <li>
                     <a href="https://cyclestudio.online/member/register/IND3566555665"
                         target="_blank"
                         rel="noopener noreferrer">
@@ -1621,7 +1621,7 @@
                         P2P USDT Exchange
 
                     </a>
-                </li>
+                </li> --}}
                 <li>
                     <a class="has-arrow" href="javascript:void(0);" aria-expanded="false">
                         <i class="material-symbols-outlined notranslate" translate="no"

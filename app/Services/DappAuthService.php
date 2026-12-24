@@ -183,6 +183,7 @@ class DappAuthService
     {
         $request->session()->forget([
             'address',
+            WalletSignatureService::VERIFIED_WALLET_SESSION_KEY,
             'MEMBER_ID',
             'country',
             'userid',
@@ -195,9 +196,12 @@ class DappAuthService
         Cookie::queue(Cookie::forget(self::COOKIE_NAME));
     }
 
+    /**
+     * The "v2" prefix invalidates cookies issued before wallet signatures were required.
+     */
     private static function makeSignature(MemberDetail $member, string $normalizedWallet): string
     {
-        $data = $member->id.'|'.$member->memberid.'|'.$normalizedWallet;
+        $data = 'v2|'.$member->id.'|'.$member->memberid.'|'.$normalizedWallet;
 
         return hash_hmac('sha256', $data, (string) config('app.key'));
     }

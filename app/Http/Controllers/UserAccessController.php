@@ -6,9 +6,12 @@ use App\Models\Country;
 use App\Models\MemberDetail;
 use App\Services\DappAuthService;
 use App\Services\PepeRewardService;
+use App\Services\WalletSignatureService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 
 class UserAccessController extends Controller
 {
@@ -30,13 +33,48 @@ class UserAccessController extends Controller
         return redirect('/');
     }
 
-    public function addressValidate(Request $request)
+    public function walletNonce(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'address' => ['required', 'string', 'regex:/^0x[a-fA-F0-9]{40}$/'],
         ]);
 
+        return response()->json([
+            'message' => WalletSignatureService::issueChallenge($request, $validated['address']),
+        ]);
+    }
+
+    public function walletLoginNonce(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'wallet' => ['nullable', Rule::in(WalletSignatureService::LOGIN_WALLETS)],
+        ]);
+
+        return response()->json([
+            'nonce' => WalletSignatureService::issueLoginNonce($request, $validated['wallet'] ?? null),
+        ]);
+    }
+
+    public function addressValidate(Request $request)
+    {
+        $validated = $request->validate([
+            'address' => ['required', 'string', 'regex:/^0x[a-fA-F0-9]{40}$/'],
+            'signature' => ['required', 'string', 'max:200'],
+            'message' => ['nullable', 'string', 'max:2000'],
+            'wallet' => ['nullable', Rule::in(WalletSignatureService::LOGIN_WALLETS)],
+        ]);
+
         $address = trim((string) $validated['address']);
+        $verified = isset($validated['message'])
+            ? WalletSignatureService::verifyLoginMessage($request, $address, $validated['message'], $validated['signature'], $validated['wallet'] ?? null)
+            : WalletSignatureService::verifyChallenge($request, $address, $validated['signature']);
+        if (! $verified) {
+            return response()->json([
+                'code' => -2,
+                'message' => 'Wallet signature could not be verified. Please try again.',
+            ], 422);
+        }
+
         $isDapp = DappAuthService::isDappBrowserRequest($request);
         $var = DappAuthService::findMemberByWallet($address);
         if ($var) {
@@ -47,6 +85,7 @@ class UserAccessController extends Controller
                 ]);
             }
 
+            $request->session()->regenerate();
             DappAuthService::establishSession($request, $var, $isDapp, true);
 
             return response()->json([
@@ -57,6 +96,7 @@ class UserAccessController extends Controller
         }
 
         session()->put('address', $address);
+        session()->put(WalletSignatureService::VERIFIED_WALLET_SESSION_KEY, $address);
 
         return response()->json([
             'code' => 0,
@@ -78,13 +118,13 @@ class UserAccessController extends Controller
             if ($authenticatedMember) {
                 return redirect('member/dashboard?entry=login');
             }
-        } elseif (! session()->has('address')) {
+        } elseif (! session()->has(WalletSignatureService::VERIFIED_WALLET_SESSION_KEY)) {
             return redirect('/');
         }
 
         $result['cdata'] = Country::all();
         $result['rootSponsorId'] = MemberDetail::where('sponsorid', 'Root')->value('memberid');
-        $result['walletAddress'] = session('address');
+        $result['walletAddress'] = session(WalletSignatureService::VERIFIED_WALLET_SESSION_KEY);
         $result['sponsorId'] = session('sponsorid', $sid != 1 ? $cleanSid : '');
 
         return view('member.access.register')->with($result);
@@ -106,9 +146,9 @@ class UserAccessController extends Controller
             'country' => 'required',
         ]);
 
-        $userAddress = trim((string) (session('address') ?: $request->post('member_wallet')));
+        $userAddress = (string) session(WalletSignatureService::VERIFIED_WALLET_SESSION_KEY);
         if (! preg_match('/^0x[a-fA-F0-9]{40}$/', $userAddress)) {
-            session()->flash('failedMsg', 'Please connect your DApp wallet on BNB Smart Chain before completing registration.');
+            session()->flash('failedMsg', 'Please connect your wallet and sign the message before completing registration.');
 
             return redirect()->back()->withInput();
         }
@@ -207,6 +247,8 @@ class UserAccessController extends Controller
                     }
                 }
                 $isDapp = DappAuthService::isDappBrowserRequest($request);
+                $request->session()->forget(WalletSignatureService::VERIFIED_WALLET_SESSION_KEY);
+                $request->session()->regenerate();
                 DappAuthService::establishSession($request, $data, $isDapp, true);
                 session()->flash('successMsg', 'Your account has been created successfully. Please check your credentials for login details.');
 

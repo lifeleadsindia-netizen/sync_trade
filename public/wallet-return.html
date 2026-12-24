@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>SYNC TRADE wallet login</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #07090f; color: #e8ecf5; font-family: system-ui, sans-serif; text-align: center; }
+    main { padding: 24px; max-width: 340px; line-height: 1.6; }
+    a { display: block; margin-top: 16px; padding: 13px; border-radius: 12px; background: #f59e0b; color: #111; font-weight: 700; text-decoration: none; }
+    a[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h2 id="title">Finishing your login…</h2>
+    <p id="detail">Please wait a moment.</p>
+    <a id="action" hidden></a>
+  </main>
+  <!-- Static on purpose: a Laravel request here could overwrite the session that the login tab is saving. -->
+  <script>
+    (function () {
+      var openedAt = Date.now();
+      var title = document.getElementById('title');
+      var detail = document.getElementById('detail');
+      var action = document.getElementById('action');
+      var finished = false;
+
+      function show(heading, text, label, href) {
+        title.textContent = heading;
+        detail.textContent = text;
+        action.hidden = !href;
+        if (href) {
+          action.textContent = label;
+          action.href = href;
+        }
+      }
+
+      function check() {
+        if (finished) return;
+        var state = null;
+        try {
+          state = JSON.parse(localStorage.getItem('st_wallet_login') || 'null');
+        } catch (e) {}
+        var fresh = state && Date.now() - state.at < 10 * 60 * 1000;
+
+        var wallet = (state && state.wallet) || 'Trust Wallet';
+
+        if (fresh && state.step === 'done') {
+          var target = new URL(state.url, location.href);
+          if (target.origin === location.origin) {
+            finished = true;
+            location.replace(target.href);
+          }
+        } else if (fresh && state.step === 'sign' && /^(intent:\/\/wc\?|tpoutside:\/\/wc\?|https:\/\/(link\.trustwallet\.com|metamask\.app\.link|link\.safepal\.io)\/)/.test(state.url)) {
+          show('One step left', 'Sign the message in ' + wallet + '. No gas fee is charged.', 'Open ' + wallet + ' →', state.url);
+        } else if (fresh && state.step === 'failed') {
+          show('Login did not finish', 'Please try connecting your wallet again.', 'Try Again', './');
+        } else if (Date.now() - openedAt > 8000) {
+          show('Go back to your login tab', 'Your login continues in the browser tab where you started.', 'Open Website', './');
+        }
+      }
+
+      window.addEventListener('storage', check);
+      setInterval(check, 500);
+      check();
+    })();
+  </script>
+</body>
+</html>

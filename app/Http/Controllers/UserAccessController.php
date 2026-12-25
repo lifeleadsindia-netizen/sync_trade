@@ -119,7 +119,13 @@ class UserAccessController extends Controller
                 return redirect('member/dashboard?entry=login');
             }
         } elseif (! session()->has(WalletSignatureService::VERIFIED_WALLET_SESSION_KEY)) {
-            return redirect('/');
+            if (session()->has('MEMBER_ID')) {
+                return redirect('member/dashboard');
+            }
+
+            return response()
+                ->view('member.access.connect-wallet', ['sponsorId' => session('sponsorid', '1')])
+                ->header('Cache-Control', 'no-store, private');
         }
 
         $result['cdata'] = Country::all();

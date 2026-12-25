@@ -325,10 +325,11 @@ class DappAuthFlowTest extends TestCase
         $landing->assertStatus(200);
         $landing->assertSee('Connect Wallet');
 
-        // 2. General browser visiting /member/register/{id} without address in session redirects to /
+        // 2. General browser visiting /member/register/{id} without a verified wallet gets the wallet list first
         $this->withHeaders(['User-Agent' => self::GENERAL_USER_AGENT])
             ->get('/member/register/'.$member->memberid)
-            ->assertRedirect('/');
+            ->assertOk()
+            ->assertViewIs('member.access.connect-wallet');
 
         // 3. General browser wallet login does NOT issue persistent DApp auto-login cookie
         $login = $this->loginWithSignature($wallet, self::PRIVATE_KEY, self::GENERAL_USER_AGENT, 0);
@@ -341,6 +342,37 @@ class DappAuthFlowTest extends TestCase
             ->get('/');
         $homeAfterLogin->assertStatus(200);
         $homeAfterLogin->assertSee('Dashboard');
+    }
+
+    public function test_referral_link_asks_for_wallet_before_showing_registration_form(): void
+    {
+        $sponsor = $this->createTestMember('0x'.str_repeat('e5', 20));
+        $referralUrl = '/member/register/'.$sponsor->memberid;
+
+        $this->withHeaders(['User-Agent' => self::GENERAL_USER_AGENT])
+            ->get($referralUrl)
+            ->assertOk()
+            ->assertViewIs('member.access.connect-wallet')
+            ->assertSeeInOrder(['MetaMask', 'Trust Wallet', 'TokenPocket', 'SafePal'])
+            ->assertSee('id="walletSelectorList"', false)
+            ->assertDontSee('name="sponsorid"', false)
+            ->assertSessionHas('sponsorid', $sponsor->memberid);
+
+        $this->withSession([WalletSignatureService::VERIFIED_WALLET_SESSION_KEY => '0x'.str_repeat('f6', 20)])
+            ->get($referralUrl)
+            ->assertOk()
+            ->assertViewIs('member.access.register')
+            ->assertSee('value="'.$sponsor->memberid.'"', false);
+    }
+
+    public function test_logged_in_member_opening_referral_link_goes_to_dashboard(): void
+    {
+        $member = $this->createTestMember('0x'.str_repeat('e6', 20));
+
+        $this->withHeaders(['User-Agent' => self::GENERAL_USER_AGENT])
+            ->withSession(['MEMBER_ID' => $member->memberid])
+            ->get('/member/register/'.$member->memberid)
+            ->assertRedirect('member/dashboard');
     }
 
     public function test_dapp_browser_landing_has_auto_connect_and_no_select_wallet_ui(): void

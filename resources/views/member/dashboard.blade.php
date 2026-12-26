@@ -2782,12 +2782,18 @@
                             style="background-color: #0c0e14 !important; border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 1.25rem;">
                             <div class="text-center p-4 p-md-5 overlay-box flex-grow-1 d-flex flex-column justify-content-center align-items-center"
                                 style="background-color: #0c0e14; background-image: linear-gradient(rgba(12, 14, 20, 0.85), rgba(12, 14, 20, 0.85)), url('{{ asset('logo/bg.jpeg') }}'); background-size: cover; background-position: center;">
-                                <img src="{{ asset('logo/name-logo.png') }}" width="380" class="img-fluid"
+                                <img src="{{ asset('logo/name-logo.png') }}" width="280" class="img-fluid"
                                     alt="">
                                 <h3 class="mt-2 mb-2 text-white">Congratulations
                                 </h3>
+                                @if($data['ib_status'] == 'Active')
+                                <h3 class="mt-2 mb-2 text-white">IB Status : <span class="mb-0 mt-3 text-white"> {{ $data['ib_status'] }}</span>
+                                </h3>
+                                <h2 class="mb-0 text-green">Rate : {{ number_format($data['ib_rate'], 2) }}%</h2><br>
+                                @else
                                 <h2 class="mb-0 text-white">{{ $data['memberid'] }}</h2><br>
-                                <h3 class="mb-0 text-yellow">Partnership Rank: <span class="mb-0 mt-3 text-white"> {{ $data['partnership_rank'] }}</span></h3>
+                                @endif
+                                <h3 class="mb-0 text-yellow">Partnership Rank : <span class="mb-0 mt-3 text-white"> {{ $data['partnership_rank'] == null ? "Basic" : $data['partnership_rank'] }}</span></h3>
                                 
                             </div>
                             <div class="card-body pt-3 pb-4 px-3 px-md-4 mt-auto" style="background-color: #0c0e14;">

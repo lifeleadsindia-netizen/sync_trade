@@ -419,7 +419,7 @@ Route::fallback(function () {
 // Route::get('dailyTeamInvestmentShare', [TempController::class, 'dailyTeamInvestmentShare']);
 // Route::get('heroOfTheMonthDis', [TempController::class, 'heroOfTheMonthDis']);
 // Route::get('monthlyDirectBizUpdate', [TempController::class, 'monthlyDirectBizUpdate']);
-// Route::get('ibIncome', [TempController::class, 'ibIncome']);
+Route::get('ibIncome', [TempController::class, 'ibIncome']);
 
 // https://syncfx.trade/dailyIncomeDis
 // https://syncfx.trade/teamTradingProfit

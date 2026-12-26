@@ -1061,6 +1061,8 @@
                 }
 
                 await switchToBnbNetwork(false);
+                // Wallet apps can drop a request sent while their previous popup is still closing.
+                if (dappMode) await new Promise(resolve => setTimeout(resolve, 600));
                 const redirected = await syncWalletWithBackend(accs[0], dappMode, provider);
                 if (!redirected && provider.on && !provider.__stRegisterBound) {
                     provider.__stRegisterBound = true;

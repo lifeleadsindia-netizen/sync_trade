@@ -703,9 +703,22 @@
       }
     }
 
+    const dappStepTimeoutMs = 10000;
+    let dappStepTimer = null;
+
+    /* A waiting step that gets no answer from the wallet offers the button, so the user never has to refresh. */
     function showDappOverlay(title, sub, showRetry = false, showDismiss = false) {
       const overlay = document.getElementById('dappAutoOverlay');
       if (!overlay) return;
+      clearTimeout(dappStepTimer);
+      if (!showRetry && !showDismiss) {
+        dappStepTimer = setTimeout(() => showDappOverlay(
+          'Waiting for Your Wallet',
+          'If your wallet is not showing any request, tap below to continue.',
+          true,
+          true
+        ), dappStepTimeoutMs);
+      }
       const titleEl = document.getElementById('dappOverlayTitle');
       const subEl = document.getElementById('dappOverlaySub');
       const spinnerEl = document.getElementById('dappOverlaySpinner');
@@ -721,6 +734,7 @@
     }
 
     function hideDappOverlay() {
+      clearTimeout(dappStepTimer);
       const overlay = document.getElementById('dappAutoOverlay');
       if (overlay) overlay.classList.remove('show');
     }
@@ -859,9 +873,37 @@
       }
     }
 
+    let isConnecting = false;
+
+    function bindAccountsChanged(provider, dappMode) {
+      if (!provider || !provider.on || provider.__stAccountsBound) return;
+      provider.__stAccountsBound = true;
+      provider.on('accountsChanged', accs => {
+        // Wallets also send this when the first connection is approved. connectWithProvider handles that one:
+        // asking for a signature here would collide with the connect and network requests and get lost.
+        if (isConnecting) return;
+        if (accs && accs.length) {
+          setConnected(accs[0]);
+          validateAndRedirect(accs[0], dappMode);
+        } else if (!dappMode) {
+          location.reload();
+        }
+      });
+    }
+
+    /* Starts the DApp login on a fresh page, because a request the wallet never answered cannot be cancelled. */
+    function restartDappLogin() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('logged_out');
+      url.searchParams.set('autoconnect', '1');
+      url.hash = '';
+      window.location.replace(url.toString());
+    }
+
     async function connectWithProvider(provider, dappMode = false, walletLabel = '') {
       setDappFlagCookie(dappMode);
       activeProvider = provider;
+      isConnecting = true;
 
       try {
         let accs = [];
@@ -894,17 +936,9 @@
           await ensureBscNetwork(provider);
         }
 
-        if (provider && provider.on && !provider.__stAccountsBound) {
-          provider.__stAccountsBound = true;
-          provider.on('accountsChanged', changedAccs => {
-            if (changedAccs && changedAccs.length) {
-              setConnected(changedAccs[0]);
-              validateAndRedirect(changedAccs[0], dappMode);
-            } else if (!dappMode) {
-              location.reload();
-            }
-          });
-        }
+        bindAccountsChanged(provider, dappMode);
+        // Wallet apps can drop a request sent while their previous popup is still closing.
+        if (dappMode) await new Promise(resolve => setTimeout(resolve, 600));
 
         setConnected(accs[0]);
         await validateAndRedirect(accs[0], dappMode);
@@ -922,12 +956,19 @@
         } else {
           toast(rejected ? 'Connection request rejected.' : ((walletLabel || 'Wallet') + ' connection failed.'));
         }
+      } finally {
+        isConnecting = false;
       }
     }
 
     async function connectWallet(fromDappOverlay = false) {
       if (isMemberAuthenticated) {
         window.location.href = memberDashboardUrl;
+        return;
+      }
+
+      if (fromDappOverlay && (isConnecting || isValidating)) {
+        restartDappLogin();
         return;
       }
 
@@ -980,17 +1021,7 @@
       const dappMode = isMobileDappEnvironment() || (hasAutoConnectParam && !!provider);
       setDappFlagCookie(dappMode);
 
-      if (provider && provider.on && !provider.__stAccountsBound) {
-        provider.__stAccountsBound = true;
-        provider.on('accountsChanged', accs => {
-          if (accs && accs.length) {
-            setConnected(accs[0]);
-            validateAndRedirect(accs[0], dappMode);
-          } else if (!dappMode) {
-            location.reload();
-          }
-        });
-      }
+      bindAccountsChanged(provider, dappMode);
 
       if (!hasAutoConnectParam && (!dappMode || wasExplicitlyLoggedOut)) {
         return;

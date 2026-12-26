@@ -506,5 +506,17 @@ function adminIncomeOverviewChartData($month = null, $year = null)
     ];
 }
 
+function totalTradingAmount($rate)
+{
+    if ($rate == 5) {
+        $package = 'Package1';
+    } elseif ($rate == 7) {
+        $package = 'Package2';
+    } else {
+        $package = 'Package3';
+    }
 
+    $totalAmount = StakingDetail::where('package', $package)->sum('trading_wallet_amount');
 
+    return $totalAmount;
+}

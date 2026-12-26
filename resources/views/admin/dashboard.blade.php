@@ -344,6 +344,93 @@ unset($cat);
         </div>
     </div>
 
+    <!-- 3B. TOTAL Trading Amount BY MONTHLY TRADING PROFIT RATE (5%, 7%, 10%) -->
+    <div class="row">
+        <!-- 5% Rate Card -->
+        <div class="col-xl-4 col-lg-4 col-md-4 col-12">
+            <div class="adm-wallet-card">
+                <div class="adm-wallet-info">
+                    <p class="adm-wallet-label">Total Trading Amount (5%)</p>
+                    <h3 class="adm-wallet-val">$ {{ number_format((float) (totalTradingAmount(5) ?? 0), 2) }}</h3>
+                    {{-- <p class="adm-wallet-sub">Monthly Trading Profit @ 5% rate</p> --}}
+                </div>
+                <div class="adm-wallet-graphic">
+                    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <g filter="url(#shadowRate5)">
+                            <path d="M40 14L64 27L40 40L16 27L40 14Z" fill="#60A5FA" />
+                            <path d="M16 27L40 40V50L16 37V27Z" fill="#2563EB" />
+                            <path d="M40 40L64 27V37L40 50V40Z" fill="#3B82F6" />
+                            <path d="M40 24L58 34L40 44L22 34L40 24Z" fill="#93C5FD" />
+                            <path d="M22 34L40 44V54L22 44V34Z" fill="#1D4ED8" />
+                            <path d="M40 44L58 34V44L40 54V44Z" fill="#2563EB" />
+                        </g>
+                        <defs>
+                            <filter id="shadowRate5" x="10" y="10" width="60" height="55" filterUnits="userSpaceOnUse">
+                                <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#2563EB" flood-opacity="0.25" />
+                            </filter>
+                        </defs>
+                    </svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- 7% Rate Card -->
+        <div class="col-xl-4 col-lg-4 col-md-4 col-12">
+            <div class="adm-wallet-card">
+                <div class="adm-wallet-info">
+                    <p class="adm-wallet-label">Total Trading Amount (7%)</p>
+                    <h3 class="adm-wallet-val">$ {{ number_format((float) (totalTradingAmount(7) ?? 0), 2) }}</h3>
+                    {{-- <p class="adm-wallet-sub">Monthly Trading Profit @ 7% rate</p> --}}
+                </div>
+                <div class="adm-wallet-graphic">
+                    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <g filter="url(#shadowRate7)">
+                            <path d="M40 14L64 27L40 40L16 27L40 14Z" fill="#C4B5FD" />
+                            <path d="M16 27L40 40V50L16 37V27Z" fill="#7C3AED" />
+                            <path d="M40 40L64 27V37L40 50V40Z" fill="#8B5CF6" />
+                            <path d="M40 24L58 34L40 44L22 34L40 24Z" fill="#DDD6FE" />
+                            <path d="M22 34L40 44V54L22 44V34Z" fill="#6D28D9" />
+                            <path d="M40 44L58 34V44L40 54V44Z" fill="#7C3AED" />
+                        </g>
+                        <defs>
+                            <filter id="shadowRate7" x="10" y="10" width="60" height="55" filterUnits="userSpaceOnUse">
+                                <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#7C3AED" flood-opacity="0.25" />
+                            </filter>
+                        </defs>
+                    </svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- 10% Rate Card -->
+        <div class="col-xl-4 col-lg-4 col-md-4 col-12">
+            <div class="adm-wallet-card">
+                <div class="adm-wallet-info">
+                    <p class="adm-wallet-label">Total Trading Amount (10%)</p>
+                    <h3 class="adm-wallet-val">$ {{ number_format((float) (totalTradingAmount(10) ?? 0), 2) }}</h3>
+                    {{-- <p class="adm-wallet-sub">Monthly Trading Profit @ 10% rate</p> --}}
+                </div>
+                <div class="adm-wallet-graphic">
+                    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <g filter="url(#shadowRate10)">
+                            <path d="M40 15L64 27L40 39L16 27L40 15Z" fill="#6EE7B7" />
+                            <path d="M16 27L40 39V47L16 35V27Z" fill="#059669" />
+                            <path d="M40 39L64 27V35L40 47V39Z" fill="#10B981" />
+                            <path d="M40 25L64 37L40 49L16 37L40 25Z" fill="#A7F3D0" />
+                            <path d="M16 37L40 49V57L16 45V37Z" fill="#047857" />
+                            <path d="M40 49L64 37V45L40 57V49Z" fill="#059669" />
+                        </g>
+                        <defs>
+                            <filter id="shadowRate10" x="10" y="10" width="60" height="55" filterUnits="userSpaceOnUse">
+                                <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#059669" flood-opacity="0.25" />
+                            </filter>
+                        </defs>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
 
     <!-- 3. Income CARDS (3 CARDS) -->
     <!-- <div class="row"> -->

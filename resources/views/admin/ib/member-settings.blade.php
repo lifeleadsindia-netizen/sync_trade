@@ -212,7 +212,7 @@
                         <h3>{{ __('Member Settings') }}</h3>
                     </div>
                     <div class="card-body px-5" style="overflow: auto">
-                        <table id="data_table" class="table ib-settings-table">
+                        <table id="data_table" class="table ib-settings-table" data-order='[[0, "desc"]]'>
                             @php
                                 $bulkColumns = [
                                     'deposit_status' => __('Deposit Status'),
@@ -235,6 +235,7 @@
                                     <th class="ib-col-nowrap">{{ __('ID') }}</th>
                                     <th class="ib-col-nowrap">{{ __('Member ID') }}</th>
                                     <th>{{ __('Name') }}</th>
+                                    <th class="ib-col-nowrap text-center">{{ __('IB Rate') }}</th>
                                     <th class="nosort text-center">
                                         <div class="ib-th-wrap">
                                             <span class="ib-th-title">{{ __('IB Status') }}</span>
@@ -277,6 +278,9 @@
                                         <td class="ib-col-nowrap">{{ $list->id }}</td>
                                         <td class="ib-col-nowrap"><strong>{{ $list->memberid }}</strong></td>
                                         <td>{{ $list->name ?: '-' }}</td>
+                                        <td class="ib-col-nowrap text-center">
+                                            <span class="badge badge-light border ib-rate-cell" data-member-id="{{ $list->id }}">{{ number_format((float) ($list->ib_rate ?? 0), 2) }}%</span>
+                                        </td>
                                         @foreach ($statusFields as $field)
                                             @php
                                                 $currentStatus = ($list->{$field} ?? 'Active') === 'Deactive' ? 'Deactive' : 'Active';
@@ -289,6 +293,9 @@
                                                     <button type="submit"
                                                         class="btn btn-sm ib-status-btn {{ $currentStatus === 'Active' ? 'btn-ib-active' : 'btn-ib-deactive' }}"
                                                         data-member-id="{{ $list->id }}"
+                                                        data-member-code="{{ $list->memberid }}"
+                                                        data-member-name="{{ $list->name ?: '-' }}"
+                                                        data-ib-rate="{{ number_format((float) ($list->ib_rate ?? 0), 4, '.', '') }}"
                                                         data-field="{{ $field }}"
                                                         data-status="{{ $currentStatus }}">
                                                         {{ $currentStatus }}
@@ -302,6 +309,87 @@
                         </table>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- IB Rate & Status Modal -->
+    <style>
+        #ibRateStatusModal .modal-dialog {
+            max-width: 420px;
+            width: calc(100% - 24px);
+            margin: 1rem auto;
+        }
+        #ibRateStatusModal .modal-content {
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .ib-modal-status-group {
+            display: flex;
+            gap: 10px;
+        }
+        .ib-modal-status-choice {
+            flex: 1 1 0;
+            padding: 9px 12px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            font-weight: 600;
+            font-size: 0.875rem;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.15s ease;
+        }
+        .ib-modal-status-choice.is-active-selected {
+            background: #10b981;
+            border-color: #059669;
+            color: #ffffff;
+        }
+        .ib-modal-status-choice.is-deactive-selected {
+            background: #ef4444;
+            border-color: #dc2626;
+            color: #ffffff;
+        }
+    </style>
+    <div class="modal fade" id="ibRateStatusModal" tabindex="-1" role="dialog" aria-labelledby="ibRateStatusModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <form id="ibRateStatusForm" method="POST" action="{{ route('admin.ib.toggleMemberStatus') }}">
+                    @csrf
+                    <input type="hidden" name="id" id="ibModalMemberRowId" value="">
+                    <input type="hidden" name="field" value="ib_status">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="ibRateStatusModalLabel">{{ __('Update IB Status & Rate') }}</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3 p-2 rounded bg-light border">
+                            <div class="small text-muted">{{ __('Member') }}</div>
+                            <strong id="ibModalMemberLabel" class="d-block text-break">-</strong>
+                        </div>
+                        <div class="form-group">
+                            <label for="ibModalRateInput">{{ __('IB Rate (%)') }}</label>
+                            <input type="number" step="any" min="0" max="100" class="form-control" id="ibModalRateInput" name="ib_rate" required>
+                            <small class="form-text text-muted">{{ __('Default value loaded from member_details.ib_rate') }}</small>
+                        </div>
+                        <div class="form-group mb-0">
+                            <label class="d-block">{{ __('IB Status') }}</label>
+                            <input type="hidden" id="ibModalStatusSelect" name="status" value="Deactive">
+                            <div class="ib-modal-status-group" role="group" aria-label="{{ __('IB Status') }}">
+                                <button type="button" class="ib-modal-status-choice" data-choice-status="Active">{{ __('Active') }}</button>
+                                <button type="button" class="ib-modal-status-choice" data-choice-status="Deactive">{{ __('Deactive') }}</button>
+                            </div>
+                        </div>
+                        <div id="ibModalError" class="alert alert-danger mt-3 mb-0 d-none"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">{{ __('Cancel') }}</button>
+                        <button type="submit" class="btn btn-primary" id="ibModalSaveBtn">{{ __('Save Changes') }}</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -360,6 +448,117 @@
                     syncHeaderSwitchState(field);
                 }
 
+                let activeIbButton = null;
+                const ibModalEl = document.getElementById('ibRateStatusModal');
+                const ibModalForm = document.getElementById('ibRateStatusForm');
+                const ibModalRowId = document.getElementById('ibModalMemberRowId');
+                const ibModalMemberLabel = document.getElementById('ibModalMemberLabel');
+                const ibModalRateInput = document.getElementById('ibModalRateInput');
+                const ibModalStatusSelect = document.getElementById('ibModalStatusSelect');
+                const ibModalError = document.getElementById('ibModalError');
+                const ibModalSaveBtn = document.getElementById('ibModalSaveBtn');
+
+                function setModalStatusChoice(statusVal) {
+                    const normalized = statusVal === 'Active' ? 'Active' : 'Deactive';
+                    if (ibModalStatusSelect) {
+                        ibModalStatusSelect.value = normalized;
+                    }
+                    document.querySelectorAll('.ib-modal-status-choice').forEach(function (choiceBtn) {
+                        const isActiveChoice = choiceBtn.dataset.choiceStatus === 'Active';
+                        choiceBtn.classList.toggle('is-active-selected', normalized === 'Active' && isActiveChoice);
+                        choiceBtn.classList.toggle('is-deactive-selected', normalized === 'Deactive' && !isActiveChoice);
+                    });
+                }
+
+                document.querySelectorAll('.ib-modal-status-choice').forEach(function (choiceBtn) {
+                    choiceBtn.addEventListener('click', function () {
+                        setModalStatusChoice(choiceBtn.dataset.choiceStatus);
+                    });
+                });
+
+                function openIbModalForButton(button) {
+                    activeIbButton = button;
+                    if (ibModalRowId) ibModalRowId.value = button.dataset.memberId || '';
+                    if (ibModalMemberLabel) {
+                        ibModalMemberLabel.textContent = (button.dataset.memberCode || '') + ' — ' + (button.dataset.memberName || '-');
+                    }
+                    if (ibModalRateInput) ibModalRateInput.value = button.dataset.ibRate ?? '0.0000';
+                    setModalStatusChoice(button.dataset.status === 'Active' ? 'Active' : 'Deactive');
+                    if (ibModalError) {
+                        ibModalError.classList.add('d-none');
+                        ibModalError.textContent = '';
+                    }
+                    if (window.jQuery && $.fn.modal && ibModalEl) {
+                        $(ibModalEl).modal('show');
+                    }
+                }
+
+                if (ibModalForm) {
+                    ibModalForm.addEventListener('submit', function (event) {
+                        event.preventDefault();
+                        if (!ibModalSaveBtn || ibModalSaveBtn.disabled) return;
+
+                        const enteredRate = parseFloat(ibModalRateInput ? ibModalRateInput.value : '0');
+                        const selectedStatus = ibModalStatusSelect ? ibModalStatusSelect.value : 'Deactive';
+                        if (selectedStatus === 'Active' && (isNaN(enteredRate) || enteredRate <= 0)) {
+                            if (ibModalError) {
+                                ibModalError.textContent = 'IB Rate must be greater than 0 to set IB Status Active.';
+                                ibModalError.classList.remove('d-none');
+                            }
+                            return;
+                        }
+
+                        const formData = new FormData(ibModalForm);
+                        ibModalSaveBtn.disabled = true;
+                        if (ibModalError) ibModalError.classList.add('d-none');
+
+                        fetch(ibModalForm.getAttribute('action'), {
+                            method: 'POST',
+                            headers: {
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json',
+                            },
+                            body: formData,
+                        })
+                        .then(function (response) {
+                            return response.json().then(function (payload) {
+                                if (!response.ok || !payload.status) {
+                                    throw new Error(payload.message || 'Unable to update IB settings.');
+                                }
+                                return payload;
+                            });
+                        })
+                        .then(function (payload) {
+                            if (activeIbButton) {
+                                updateButtonState(activeIbButton, payload.new_status);
+                                if (payload.ib_rate !== undefined) {
+                                    activeIbButton.dataset.ibRate = payload.ib_rate;
+                                    const rateCellSelector = '.ib-rate-cell[data-member-id="' + activeIbButton.dataset.memberId + '"]';
+                                    const rateCell = (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#data_table'))
+                                        ? $('#data_table').DataTable().rows().nodes().to$().find(rateCellSelector).get(0)
+                                        : document.querySelector(rateCellSelector);
+                                    if (rateCell) {
+                                        rateCell.textContent = parseFloat(payload.ib_rate).toFixed(2) + '%';
+                                    }
+                                }
+                            }
+                            if (window.jQuery && $.fn.modal && ibModalEl) {
+                                $(ibModalEl).modal('hide');
+                            }
+                            showFeedback(payload.message, payload.new_status === 'Active');
+                        })
+                        .catch(function (error) {
+                            if (ibModalError) {
+                                ibModalError.textContent = error.message || 'Error updating IB settings.';
+                                ibModalError.classList.remove('d-none');
+                            }
+                        })
+                        .finally(function () {
+                            ibModalSaveBtn.disabled = false;
+                        });
+                    });
+                }
+
                 document.addEventListener('submit', function (event) {
                     const singleForm = event.target.closest('.ib-status-toggle-form');
                     if (singleForm) {
@@ -367,6 +566,11 @@
 
                         const button = singleForm.querySelector('.ib-status-btn');
                         if (!button || button.disabled) return;
+
+                        if (button.dataset.field === 'ib_status') {
+                            openIbModalForButton(button);
+                            return;
+                        }
 
                         const formData = new FormData(singleForm);
                         button.disabled = true;

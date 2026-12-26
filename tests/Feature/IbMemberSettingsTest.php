@@ -176,6 +176,8 @@ class IbMemberSettingsTest extends TestCase
     public function test_admin_can_toggle_all_four_member_status_columns_between_active_and_deactive(): void
     {
         $member = MemberDetail::where('memberid', $this->memberId)->firstOrFail();
+        $member->ib_rate = 5;
+        $member->save();
 
         foreach (['ib_status', 'deposit_status', 'package_status', 'withdrawal_status'] as $field) {
             $initialStatus = $member->fresh()->{$field} ?? 'Active';
@@ -612,5 +614,64 @@ class IbMemberSettingsTest extends TestCase
                 }
             }
         }
+    }
+
+    public function test_admin_can_update_ib_rate_and_ib_status_from_member_settings_modal(): void
+    {
+        $member = MemberDetail::where('memberid', $this->memberId)->firstOrFail();
+
+        $updateResponse = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
+            ->postJson(route('admin.ib.toggleMemberStatus'), [
+                'id' => $member->id,
+                'field' => 'ib_status',
+                'status' => 'Deactive',
+                'ib_rate' => 5,
+            ]);
+
+        $updateResponse->assertStatus(200)
+            ->assertJson([
+                'status' => true,
+                'id' => $member->id,
+                'field' => 'ib_status',
+                'new_status' => 'Deactive',
+                'ib_rate' => '5.0000',
+            ]);
+
+        $member->refresh();
+        $this->assertSame('Deactive', $member->ib_status);
+        $this->assertEquals(5.0, (float) $member->ib_rate);
+
+        $page = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
+            ->get(route('admin.ib.memberSettings', ['member_id' => $this->memberId]));
+
+        $page->assertStatus(200);
+        $page->assertSee('IB Rate');
+        $page->assertSee('5.00%');
+        $page->assertSee('id="ibRateStatusModal"', false);
+        $page->assertSee('data-ib-rate="5.0000"', false);
+    }
+
+    public function test_ib_status_cannot_be_activated_when_ib_rate_is_zero_or_less(): void
+    {
+        $member = MemberDetail::where('memberid', $this->memberId)->firstOrFail();
+        $member->ib_status = 'Deactive';
+        $member->ib_rate = 0;
+        $member->save();
+
+        $response = $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
+            ->postJson(route('admin.ib.toggleMemberStatus'), [
+                'id' => $member->id,
+                'field' => 'ib_status',
+                'status' => 'Active',
+                'ib_rate' => 0,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'status' => false,
+                'message' => 'IB Rate must be greater than 0 to set IB Status Active.',
+            ]);
+
+        $this->assertSame('Deactive', $member->fresh()->ib_status);
     }
 }

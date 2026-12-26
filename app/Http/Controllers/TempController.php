@@ -22,130 +22,129 @@ class TempController extends Controller
     {
         // Monthly Income(Run Daily)
         //if (date('D') != 'Sat' && date('D') != 'Sun') {
-            $stakings = StakingDetail::where('status', 'Active')->get();
-            foreach ($stakings as $value) {
-                $memberid = $value->memberid;
-                $staking_id = $value->id;
-                $installment = $value->installments + 1;
-    
-                $packageDis = PackageDistribution::find(1);
-                if ($value->package == 'Package1') {
-                    $rate = $packageDis->package_1_rate;
-                } elseif ($value->package == 'Package2') {
-                    $rate = $packageDis->package_2_rate;
-                } elseif ($value->package == 'Package3') {
-                    $rate = $packageDis->package_3_rate;
+        $stakings = StakingDetail::where('status', 'Active')->get();
+        foreach ($stakings as $value) {
+            $memberid = $value->memberid;
+            $staking_id = $value->id;
+            $installment = $value->installments + 1;
+
+            $packageDis = PackageDistribution::find(1);
+            if ($value->package == 'Package1') {
+                $rate = $packageDis->package_1_rate;
+            } elseif ($value->package == 'Package2') {
+                $rate = $packageDis->package_2_rate;
+            } elseif ($value->package == 'Package3') {
+                $rate = $packageDis->package_3_rate;
+            } else {
+                $rate = 0;
+            }
+            $tradingWalletAmount = $value->trading_wallet_amount;
+
+            $stak_amount = ($tradingWalletAmount / 100 * $rate) / 23;
+            if (rand(0, 1) == 1) {
+                $stak_amount += $stak_amount / 100 * rand(1, 10);
+            } else {
+                $stak_amount -= $stak_amount / 100 * rand(1, 10);
+            }
+            $memUpdate = MemberDetail::where('memberid', $memberid)->first();
+            $cap = $packageDis->capping;
+            if ($cap == 0) {
+                $amount = $stak_amount;
+                $balance = 0;
+            } else {
+                $capValue = ($tradingWalletAmount / 100) * $cap;
+                $achieved = StakingIncome::where([['status', 'Paid'], ['staking_id', $staking_id], ['memberid', $memberid]])->sum('amount');
+                $balance = $capValue - $achieved;
+                if ($balance <= $stak_amount) {
+                    $amount = $balance;
                 } else {
-                    $rate = 0;
-                }
-                $tradingWalletAmount = $value->trading_wallet_amount;
-    
-                $stak_amount = ($tradingWalletAmount / 100 * $rate) / 23;
-                if (rand(0, 1) == 1) {
-                    $stak_amount += $stak_amount / 100 * rand(1, 10);
-                } else {
-                    $stak_amount -= $stak_amount / 100 * rand(1, 10);
-                }
-                $memUpdate = MemberDetail::where('memberid', $memberid)->first();
-                $cap = $packageDis->capping;
-                if ($cap == 0) {
                     $amount = $stak_amount;
-                    $balance = 0;
-                } else {
-                    $capValue = ($tradingWalletAmount / 100) * $cap;
-                    $achieved = StakingIncome::where([['status', 'Paid'], ['staking_id', $staking_id], ['memberid', $memberid]])->sum('amount');
-                    $balance = $capValue - $achieved;
-                    if ($balance <= $stak_amount) {
-                        $amount = $balance;
-                    } else {
-                        $amount = $stak_amount;
-                    }
-                }
-    
-                if ($amount > 0.00) {
-    
-                    $qry = new StakingIncome;
-                    $qry->date = date('Y-m-d');
-                    $qry->staking_id = $value->id;
-                    $qry->memberid = $memberid;
-                    $qry->total_investment = $tradingWalletAmount;
-                    $qry->rate = $rate;
-                    $qry->amount = $amount;
-                    $qry->installment = $installment;
-                    $qry->status = 'Paid';
-                    $qry->save();
-    
-                    $update = StakingDetail::where('id', $value->id)->first();
-                    $update->installments += 1;
-                    $update->invest_date = date('Y-m-d');
-                    if ($cap != 0 && $balance <= $stak_amount) {
-                        $memUpdate->trading_wallet -= $tradingWalletAmount;
-                        $update->status = 'Deactive';
-                    }
-                    $update->save();
-    
-                    $wallet = $memUpdate->wallet;
-                    $memUpdate->wallet += $amount;
-                    $memUpdate->save();
-    
-                    walletTransfer($memberid, $amount, 'debit', $wallet, 'Staking Income', 'Staking Income amount has been transfered into wallet.');
-    
-                } else {
-                    $value->status = 'Deactive';
-                    $value->save();
                 }
             }
+
+            if ($amount > 0.00) {
+
+                $qry = new StakingIncome;
+                $qry->date = date('Y-m-d');
+                $qry->staking_id = $value->id;
+                $qry->memberid = $memberid;
+                $qry->total_investment = $tradingWalletAmount;
+                $qry->rate = $rate;
+                $qry->amount = $amount;
+                $qry->installment = $installment;
+                $qry->status = 'Paid';
+                $qry->save();
+
+                $update = StakingDetail::where('id', $value->id)->first();
+                $update->installments += 1;
+                $update->invest_date = date('Y-m-d');
+                if ($cap != 0 && $balance <= $stak_amount) {
+                    $memUpdate->trading_wallet -= $tradingWalletAmount;
+                    $update->status = 'Deactive';
+                }
+                $update->save();
+
+                $wallet = $memUpdate->wallet;
+                $memUpdate->wallet += $amount;
+                $memUpdate->save();
+
+                walletTransfer($memberid, $amount, 'debit', $wallet, 'Staking Income', 'Staking Income amount has been transfered into wallet.');
+            } else {
+                $value->status = 'Deactive';
+                $value->save();
+            }
+        }
         //}
     }
 
     public function teamTradingProfit()
     {
         // if (date('D') != 'Sat' && date('D') != 'Sun') {
-            $incomes = StakingIncome::where([['status', 'Paid'], ['level_status', 0]])->whereDate('created_at', date('Y-m-d'))->limit(50)->get();
-            foreach ($incomes as $value) {
-                $memberid = $value['memberid'];
-                $name = getName($memberid);
-                $package = $value['amount'];
-                $sponsorid = getSponsorid($memberid);
-                $limit = 11;
-                for ($i = 1; $i < $limit; $i++) {
-                    $level = $i;
-                    $rate = teamLevelRate($level);
-                    $amount = $package * $rate / 100;
-    
-                    if ($sponsorid != 'Root') {
-                        $var = MemberDetail::where('memberid', $sponsorid)->first();
-                        $status = $var->status;
-                        $name = $var->name;
-                        $downline = $var->downline;
-    
-                        if ($amount > 0 && $status == 'Active') {
-    
-                            $insert = new LevelIncome;
-                            $insert->memberid = $sponsorid;
-                            $insert->level = $level;
-                            $insert->level_id = $memberid;
-                            $insert->amount = $amount;
-                            $insert->package = $package;
-                            $insert->name = getName($memberid);
-                            $insert->rate = $rate;
-                            $insert->downline = $downline;
-                            $insert->type = 'Team Trading Profit';
-                            $insert->status = 'Paid';
-                            $insert->save();
-    
-                            $wallet = $var->wallet;
-                            $var->wallet += $amount;
-                            $var->save();
-    
-                            walletTransfer($sponsorid, $amount, 'debit', $wallet, 'Team Trading Profit Income', ''.$i.' Level Team Trading Profit Income Amount Added into wallet.');
-                        }
-    
-                        $sponsorid = $var['sponsorid'];
+        $incomes = StakingIncome::where([['status', 'Paid'], ['level_status', 0]])->whereDate('created_at', date('Y-m-d'))->limit(50)->get();
+        foreach ($incomes as $value) {
+            $memberid = $value['memberid'];
+            $name = getName($memberid);
+            $package = $value['amount'];
+            $sponsorid = getSponsorid($memberid);
+            $limit = 11;
+            for ($i = 1; $i < $limit; $i++) {
+                $level = $i;
+                $rate = teamLevelRate($level);
+                $amount = $package * $rate / 100;
+
+                if ($sponsorid != 'Root') {
+                    $var = MemberDetail::where('memberid', $sponsorid)->first();
+                    $status = $var->status;
+                    $name = $var->name;
+                    $downline = $var->downline;
+
+                    if ($amount > 0 && $status == 'Active') {
+
+                        $insert = new LevelIncome;
+                        $insert->memberid = $sponsorid;
+                        $insert->level = $level;
+                        $insert->level_id = $memberid;
+                        $insert->amount = $amount;
+                        $insert->package = $package;
+                        $insert->name = getName($memberid);
+                        $insert->rate = $rate;
+                        $insert->downline = $downline;
+                        $insert->type = 'Team Trading Profit';
+                        $insert->status = 'Paid';
+                        $insert->save();
+
+                        $wallet = $var->wallet;
+                        $var->wallet += $amount;
+                        $var->save();
+
+                        walletTransfer($sponsorid, $amount, 'debit', $wallet, 'Team Trading Profit Income', '' . $i . ' Level Team Trading Profit Income Amount Added into wallet.');
                     }
+
+                    $sponsorid = $var['sponsorid'];
                 }
-                $update = StakingIncome::where('id', $value->id)->update(['level_status' => 1]);
             }
+            $update = StakingIncome::where('id', $value->id)->update(['level_status' => 1]);
+        }
         // }
     }
 
@@ -172,7 +171,7 @@ class TempController extends Controller
                         break;
                     }
 
-                    $downlineMemberIds = UplineMember::where('upline_'.$level, $memberid)->pluck('memberid')->toArray();
+                    $downlineMemberIds = UplineMember::where('upline_' . $level, $memberid)->pluck('memberid')->toArray();
                     if (count($downlineMemberIds) == 0) {
                         break;
                     }
@@ -204,9 +203,8 @@ class TempController extends Controller
                             'debit',
                             $wallet,
                             'Daily Team Investment Share Income',
-                            'Level '.$level.' Daily Team Investment Share Income Amount Added into wallet.'
+                            'Level ' . $level . ' Daily Team Investment Share Income Amount Added into wallet.'
                         );
-
                     }
                 }
             }
@@ -363,7 +361,7 @@ class TempController extends Controller
         }
     }
 
-     // daily command
+    // daily command
     public function dailyPartTeamBizUpdate()
     {
         $update = MemberDetail::where('status', '!=', 'Temp')->update(['daily_team_biz' => 0, 'part_daily_team_biz' => 0]);
@@ -380,8 +378,8 @@ class TempController extends Controller
             $var->memberid = $memberid;
             $var->member_wallet = 'xyz';
             $var->sponsorid = $Sponsorid;
-            $var->name = 'test'.$i;
-            $var->email = 'test'.$i.'@gmail.com';
+            $var->name = 'test' . $i;
+            $var->email = 'test' . $i . '@gmail.com';
             $var->mobile = '0123456789';
             $var->phonecode = '+91';
             $var->country = 'India';
@@ -400,7 +398,7 @@ class TempController extends Controller
             $new->package_type = 'Account Activation';
             $new->package_value = 30;
             $new->payment_mode = 'Fund Wallet';
-            $new->txnid = 'A/'.date('YmdHis');
+            $new->txnid = 'A/' . date('YmdHis');
             $new->status = 'Accepted';
             $new->save();
 
@@ -413,30 +411,30 @@ class TempController extends Controller
     public function ibIncome()
     {
         $stakings = StakingDetail::where('status', 'Deactive')->where('ib_status', 0)->get();
-        $rate = IbRate::getCommonLevelRate();
 
         foreach ($stakings as $value) {
             $memberid = $value->memberid;
-            $package = (float) $value->trade_percentage;
-            $amount = round(($package * $rate) / 100, 4);
+            $package = (float) $value->trading_wallet_amount;
 
-            if ($amount > 0) {
-                $sponsorid = getSponsorid($memberid);
-                $level = 1;
-                $visited = [$memberid => true];
+            $sponsorid = getSponsorid($memberid);
+            $level = 1;
+            $visited = [$memberid => true];
 
-                while ($level <= 10) {
-                    if (empty($sponsorid) || $sponsorid == 'Root' || isset($visited[$sponsorid])) {
-                        break;
-                    }
-                    $visited[$sponsorid] = true;
+            while ($level <= 10) {
+                if (empty($sponsorid) || $sponsorid == 'Root' || isset($visited[$sponsorid])) {
+                    break;
+                }
+                $visited[$sponsorid] = true;
 
-                    $var = MemberDetail::where('memberid', $sponsorid)->first();
-                    if (! $var) {
-                        break;
-                    }
+                $var = MemberDetail::where('memberid', $sponsorid)->first();
+                if (! $var) {
+                    break;
+                }
+                $rate = $var->ib_rate;
+                $amount = round(($package * $rate) / 100, 4);
+                if ($amount > 0) {
 
-                    if ($var->status == 'Active' && ($var->ib_status ?? 'Active') == 'Active') {
+                    if ($var->status == 'Active' && $var->ib_status == 'Active') {
                         $insert = new IbIncome;
                         $insert->staking_id = $value->id;
                         $insert->memberid = $sponsorid;
@@ -454,7 +452,7 @@ class TempController extends Controller
                         $var->wallet = $wallet + $amount;
                         $var->save();
 
-                        walletTransfer($sponsorid, $amount, 'debit', $wallet, 'IB Income', 'Level '.$level.' IB Income Amount Added into wallet.');
+                        walletTransfer($sponsorid, $amount, 'debit', $wallet, 'IB Income', 'Level ' . $level . ' IB Income Amount Added into wallet.');
 
                         $level++;
                     }

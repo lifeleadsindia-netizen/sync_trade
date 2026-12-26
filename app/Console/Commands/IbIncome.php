@@ -20,30 +20,30 @@ class IbIncome extends Command
     public function handle()
     {
         $stakings = StakingDetail::where('status', 'Deactive')->where('ib_status', 0)->get();
-        $rate = IbRate::getCommonLevelRate();
 
         foreach ($stakings as $value) {
             $memberid = $value->memberid;
-            $package = (float) $value->trade_percentage;
-            $amount = round(($package * $rate) / 100, 4);
+            $package = (float) $value->trading_wallet_amount;
 
-            if ($amount > 0) {
-                $sponsorid = getSponsorid($memberid);
-                $level = 1;
-                $visited = [$memberid => true];
+            $sponsorid = getSponsorid($memberid);
+            $level = 1;
+            $visited = [$memberid => true];
 
-                while ($level <= 10) {
-                    if (empty($sponsorid) || $sponsorid == 'Root' || isset($visited[$sponsorid])) {
-                        break;
-                    }
-                    $visited[$sponsorid] = true;
+            while ($level <= 10) {
+                if (empty($sponsorid) || $sponsorid == 'Root' || isset($visited[$sponsorid])) {
+                    break;
+                }
+                $visited[$sponsorid] = true;
 
-                    $var = MemberDetail::where('memberid', $sponsorid)->first();
-                    if (! $var) {
-                        break;
-                    }
+                $var = MemberDetail::where('memberid', $sponsorid)->first();
+                if (! $var) {
+                    break;
+                }
+                $rate = $var->ib_rate;
+                $amount = round(($package * $rate) / 100, 4);
+                if ($amount > 0) {
 
-                    if ($var->status == 'Active' && ($var->ib_status ?? 'Active') == 'Active') {
+                    if ($var->status == 'Active' && $var->ib_status == 'Active') {
                         $insert = new IbIncomeModel;
                         $insert->staking_id = $value->id;
                         $insert->memberid = $sponsorid;
@@ -61,7 +61,7 @@ class IbIncome extends Command
                         $var->wallet = $wallet + $amount;
                         $var->save();
 
-                        walletTransfer($sponsorid, $amount, 'debit', $wallet, 'IB Income', 'Level '.$level.' IB Income Amount Added into wallet.');
+                        walletTransfer($sponsorid, $amount, 'debit', $wallet, 'IB Income', 'Level ' . $level . ' IB Income Amount Added into wallet.');
 
                         $level++;
                     }

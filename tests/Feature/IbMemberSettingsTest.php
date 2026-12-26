@@ -140,7 +140,7 @@ class IbMemberSettingsTest extends TestCase
         ])->assertRedirect('/hdgteyusjasget');
     }
 
-    public function test_admin_sidebar_and_member_settings_page_display_all_members_and_columns(): void
+    public function test_admin_sidebar_and_member_settings_page_display_only_active_members_and_columns(): void
     {
         $member = MemberDetail::where('memberid', $this->memberId)->firstOrFail();
         $tempMember = MemberDetail::where('memberid', $this->tempMemberId)->firstOrFail();
@@ -153,7 +153,7 @@ class IbMemberSettingsTest extends TestCase
         $response->assertSee('Member Settings');
         $response->assertSee($member->memberid);
         $response->assertSee($member->name);
-        $response->assertSee($tempMember->memberid);
+        $response->assertDontSee($tempMember->memberid);
         $response->assertSee('<th class="ib-col-nowrap">ID</th>', false);
         $response->assertSee('<th class="ib-col-nowrap">Member ID</th>', false);
         $response->assertSee('<th>Name</th>', false);
@@ -171,6 +171,22 @@ class IbMemberSettingsTest extends TestCase
         $this->assertEquals('Active', $member->deposit_status);
         $this->assertEquals('Active', $member->package_status);
         $this->assertEquals('Active', $member->withdrawal_status);
+    }
+
+    public function test_member_settings_lists_newest_members_first_with_serial_numbers(): void
+    {
+        MemberDetail::where('memberid', $this->sponsorId)->update(['created_at' => now()->addYears(2)]);
+        MemberDetail::where('memberid', $this->memberId)->update(['created_at' => now()->addYear()]);
+
+        $this->withSession(['ADMIN_LOGIN' => true, 'ADMIN_ID' => 1])
+            ->get('/hdgteyusjasget/ib/member-settings')
+            ->assertOk()
+            ->assertSee('data-order=\'[[0, "asc"]]\'', false)
+            ->assertSeeInOrder([
+                '<td class="ib-col-nowrap">1</td>', $this->sponsorId,
+                '<td class="ib-col-nowrap">2</td>', $this->memberId,
+                '<td class="ib-col-nowrap">3</td>',
+            ], false);
     }
 
     public function test_admin_can_toggle_all_four_member_status_columns_between_active_and_deactive(): void

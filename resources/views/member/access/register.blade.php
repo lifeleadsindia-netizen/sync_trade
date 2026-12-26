@@ -765,6 +765,8 @@
             blockExplorerUrls: ['https://bscscan.com/']
         };
 
+@include('frontend.wallet-provider-lookup')
+
         let dappEip6963 = [];
         window.addEventListener('eip6963:announceProvider', function(e) {
             if (e && e.detail && !dappEip6963.some(p => p.info.uuid === e.detail.info.uuid)) {
@@ -834,12 +836,7 @@
             if (window.ethereum && Array.isArray(window.ethereum.providers)) {
                 for (const p of window.ethereum.providers) addCandidate(p, null);
             }
-            if (window.safepalProvider) addCandidate(window.safepalProvider, { name: 'SafePal', rdns: 'io.safepal' });
-            if (window.tokenpocket && window.tokenpocket.ethereum) addCandidate(window.tokenpocket.ethereum, { name: 'TokenPocket', rdns: 'pro.tokenpocket' });
-            if (window.trustwallet) addCandidate(window.trustwallet, { name: 'Trust Wallet', rdns: 'com.trustwallet.app' });
-            if (window.okxwallet) addCandidate(window.okxwallet, { name: 'OKX Wallet', rdns: 'com.okex.wallet' });
-            if (window.bitkeep && window.bitkeep.ethereum) addCandidate(window.bitkeep.ethereum, { name: 'Bitget Wallet', rdns: 'com.bitget.web3' });
-            if (window.mathwallet) addCandidate(window.mathwallet, { name: 'MathWallet', rdns: 'org.mathwallet' });
+            for (const [provider, info] of namedWalletProviders()) addCandidate(provider, info);
             if (window.ethereum) addCandidate(window.ethereum, null);
 
             wallets.sort((a, b) => a.priority - b.priority);
@@ -874,6 +871,7 @@
                 };
                 window.addEventListener('ethereum#initialized', done, { once: true });
                 const poll = setInterval(() => {
+                    window.dispatchEvent(new Event('eip6963:requestProvider'));
                     if (getDappProvider()) done();
                 }, 100);
                 const timer = setTimeout(done, timeoutMs);
@@ -990,8 +988,10 @@
 
         let verifiedWallet = @json(strtolower((string) $walletAddress));
 
+@include('frontend.wallet-sign-request')
+
         /* Proves wallet ownership: the server issues a one-time message and the wallet signs it (no gas). */
-        async function signRegisterChallenge(provider, address) {
+        async function signRegisterChallenge(provider, address, dappMode) {
             const res = await fetch("{{ route('walletNonce') }}", {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -1006,15 +1006,40 @@
             if (!res.ok) throw new Error('Could not start wallet verification.');
             const { message } = await res.json();
             const hexMessage = '0x' + Array.from(new TextEncoder().encode(message), b => b.toString(16).padStart(2, '0')).join('');
-            return provider.request({ method: 'personal_sign', params: [hexMessage, address] });
+            const params = [hexMessage, address];
+            return dappMode
+                ? requestWalletSignature(provider, params)
+                : provider.request({ method: 'personal_sign', params });
         }
 
+        let isVerifyingWallet = false;
+
+        /* One verification at a time: a second one would show another popup and cancel the first message. */
         async function syncWalletWithBackend(address, dappMode, provider) {
+            if (isVerifyingWallet) return false;
+            isVerifyingWallet = true;
+            try {
+                return await verifyRegisterWallet(address, dappMode, provider);
+            } finally {
+                isVerifyingWallet = false;
+            }
+        }
+
+        /* Wallet apps show a popup for a network change, so there it is only done when the user taps the badge. */
+        async function refreshNetworkBadge(provider) {
+            try {
+                setNetworkBadge(isBscNetworkId(await provider.request({ method: 'eth_chainId' })));
+            } catch (e) {
+                setNetworkBadge(false);
+            }
+        }
+
+        async function verifyRegisterWallet(address, dappMode, provider) {
             if (verifiedWallet && verifiedWallet === address.toLowerCase()) {
                 setRegisterWalletUi(address, true);
                 return false;
             }
-            const signature = await signRegisterChallenge(provider, address);
+            const signature = await signRegisterChallenge(provider, address, dappMode);
             const res = await fetch("{{ route('addressValidate') }}", {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -1052,7 +1077,13 @@
                 } catch (e) {
                     accs = [];
                 }
+                // Already verified on the previous page: do not ask for permission again.
+                if ((!accs || !accs.length) && dappMode && verifiedWallet && !fromUserClick) {
+                    accs = [verifiedWallet];
+                }
+                let connectPopupShown = false;
                 if (!accs || !accs.length) {
+                    connectPopupShown = true;
                     accs = await provider.request({ method: 'eth_requestAccounts' });
                 }
                 if (!accs || !accs[0]) {
@@ -1060,9 +1091,13 @@
                     return;
                 }
 
-                await switchToBnbNetwork(false);
+                if (dappMode) {
+                    await refreshNetworkBadge(provider);
+                } else {
+                    await switchToBnbNetwork(false);
+                }
                 // Wallet apps can drop a request sent while their previous popup is still closing.
-                if (dappMode) await new Promise(resolve => setTimeout(resolve, 600));
+                if (dappMode && connectPopupShown) await new Promise(resolve => setTimeout(resolve, 1200));
                 const redirected = await syncWalletWithBackend(accs[0], dappMode, provider);
                 if (!redirected && provider.on && !provider.__stRegisterBound) {
                     provider.__stRegisterBound = true;
@@ -1155,7 +1190,9 @@
         }
 
         async function connectDappOnRegister(fromUserClick = false) {
-            await waitForRegisterProvider(fromUserClick ? 400 : 1200);
+            // A tap while the wallet still owes a signature repeats that request instead of starting a second login.
+            if (fromUserClick && resendWalletSignature()) return;
+            await waitForRegisterProvider(isMobileBrowser() ? (fromUserClick ? walletWaitMs() : 10000) : (fromUserClick ? 400 : 1200));
             const wallets = detectRegisterWallets();
             const dappMode = isRegisterDappBrowser();
             setRegisterDappFlagCookie(dappMode);

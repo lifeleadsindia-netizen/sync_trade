@@ -117,7 +117,7 @@
 
     /* Always lists the supported wallets, even if only one or none is installed. */
     function openRegistrationWalletList() {
-      if (isMobileDappEnvironment()) {
+      if (isMobileDappEnvironment() || hasWalletAppTraces()) {
         connectWallet(true);
         return;
       }
@@ -133,9 +133,9 @@
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
-      const provider = await waitForDappProvider(1200);
+      const provider = await waitForDappProvider(isMobileBrowser() ? walletWaitMs() : 1200);
       // Inside a wallet's own browser, or on its deep link, the shared script connects by itself.
-      const connectsByItself = isMobileDappEnvironment()
+      const connectsByItself = isMobileDappEnvironment() || hasWalletAppTraces()
         || (provider && new URLSearchParams(window.location.search).get('autoconnect') === '1');
       if (!connectsByItself) openRegistrationWalletList();
     });

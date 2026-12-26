@@ -27,6 +27,8 @@
     const registerBaseUrl = @json(url('/member/register/' . ($sponsorId ?? session('sponsorid', '1'))));
     const wasExplicitlyLoggedOut = @json((bool) ($loggedOut ?? false));
 
+@include('frontend.wallet-provider-lookup')
+
     let eip6963Providers = [];
     window.addEventListener('eip6963:announceProvider', function(e) {
       if (e && e.detail && !eip6963Providers.some(p => p.info.uuid === e.detail.info.uuid)) {
@@ -102,12 +104,7 @@
         }
       }
 
-      if (window.safepalProvider) addCandidate(window.safepalProvider, { name: 'SafePal', rdns: 'io.safepal' });
-      if (window.tokenpocket && window.tokenpocket.ethereum) addCandidate(window.tokenpocket.ethereum, { name: 'TokenPocket', rdns: 'pro.tokenpocket' });
-      if (window.trustwallet) addCandidate(window.trustwallet, { name: 'Trust Wallet', rdns: 'com.trustwallet.app' });
-      if (window.okxwallet) addCandidate(window.okxwallet, { name: 'OKX Wallet', rdns: 'com.okex.wallet' });
-      if (window.bitkeep && window.bitkeep.ethereum) addCandidate(window.bitkeep.ethereum, { name: 'Bitget Wallet', rdns: 'com.bitget.web3' });
-      if (window.mathwallet) addCandidate(window.mathwallet, { name: 'MathWallet', rdns: 'org.mathwallet' });
+      for (const [provider, info] of namedWalletProviders()) addCandidate(provider, info);
       if (window.ethereum) addCandidate(window.ethereum, null);
 
       wallets.sort((a, b) => a.priority - b.priority);
@@ -654,6 +651,7 @@
         const onInit = () => finish();
         window.addEventListener('ethereum#initialized', onInit, { once: true });
         const poll = setInterval(() => {
+          window.dispatchEvent(new Event('eip6963:requestProvider'));
           if (getProvider()) finish();
         }, 100);
         const timer = setTimeout(finish, timeoutMs);
@@ -733,6 +731,10 @@
       overlay.classList.add('show');
     }
 
+    function showSignOverlay() {
+      showDappOverlay('Verify Your Wallet', 'Please tap Sign in your wallet to continue. No gas fee is charged.', false, false);
+    }
+
     function hideDappOverlay() {
       clearTimeout(dappStepTimer);
       const overlay = document.getElementById('dappAutoOverlay');
@@ -750,8 +752,10 @@
 
     let activeProvider = null;
 
+@include('frontend.wallet-sign-request')
+
     /* Proves wallet ownership: the server issues a one-time message and the wallet signs it (no gas). */
-    async function signWalletChallenge(provider, address, csrfToken) {
+    async function signWalletChallenge(provider, address, csrfToken, isDappMode = false) {
       const response = await fetch("{{ route('walletNonce') }}", {
         method: "POST",
         credentials: "same-origin",
@@ -770,7 +774,10 @@
       }
       const { message } = await response.json();
       const hexMessage = '0x' + Array.from(new TextEncoder().encode(message), b => b.toString(16).padStart(2, '0')).join('');
-      return provider.request({ method: 'personal_sign', params: [hexMessage, address] });
+      const params = [hexMessage, address];
+      return isDappMode
+        ? requestWalletSignature(provider, params)
+        : provider.request({ method: 'personal_sign', params });
     }
 
     let isValidating = false;
@@ -785,12 +792,13 @@
       const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
 
       try {
-        if (isDappMode) {
-          showDappOverlay('Verify Your Wallet', 'Please tap Sign in your wallet to continue. No gas fee is charged.', false, false);
-        }
+        if (isDappMode) showSignOverlay();
         const signature = walletProof
           ? walletProof.signature
-          : await signWalletChallenge(activeProvider || getProvider(), address, csrfToken);
+          : await signWalletChallenge(activeProvider || getProvider(), address, csrfToken, isDappMode);
+        if (isDappMode) {
+          showDappOverlay('Signature Received', 'Logging you in…', false, false);
+        }
         const response = await fetch("{{ route('addressValidate') }}", {
           method: "POST",
           credentials: "same-origin",
@@ -818,6 +826,7 @@
 
         const data = await response.json();
         if (!response.ok) {
+          account = null; // The wallet may have switched accounts, so the next try asks it again.
           throw new Error(data.message || 'Wallet verification failed.');
         }
 
@@ -881,8 +890,10 @@
       provider.on('accountsChanged', accs => {
         // Wallets also send this when the first connection is approved. connectWithProvider handles that one:
         // asking for a signature here would collide with the connect and network requests and get lost.
-        if (isConnecting) return;
+        if (isConnecting || isValidating) return;
         if (accs && accs.length) {
+          // SafePal repeats this event for the account that is already connected, or before the user connects at all.
+          if (account ? account.toLowerCase() === String(accs[0]).toLowerCase() : dappMode) return;
           setConnected(accs[0]);
           validateAndRedirect(accs[0], dappMode);
         } else if (!dappMode) {
@@ -907,15 +918,19 @@
 
       try {
         let accs = [];
+        let connectPopupShown = false;
         if (dappMode) {
           try {
             accs = await provider.request({ method: 'eth_accounts' });
           } catch (silentErr) {
             accs = [];
           }
+          // Some wallets report no account although this page is already connected; do not ask for permission again.
+          if ((!accs || !accs.length) && account) accs = [account];
         }
 
         if (!accs || !accs.length) {
+          connectPopupShown = true;
           accs = await provider.request({ method: 'eth_requestAccounts' });
         }
 
@@ -929,16 +944,15 @@
         }
 
         if (dappMode) {
-          showDappOverlay('BNB Smart Chain', 'Setting BNB Smart Chain network and verifying your account…', false, false);
-        }
-        // MetaMask shows one more popup for a network change, and signing in does not need it.
-        if (!/MetaMaskMobile/i.test(navigator.userAgent || '')) {
+          showDappOverlay('Wallet Connected', 'Verifying your account…', false, false);
+        } else {
+          // Not in wallet apps: they show one more popup for a network change, and signing in does not need it.
           await ensureBscNetwork(provider);
         }
 
         bindAccountsChanged(provider, dappMode);
         // Wallet apps can drop a request sent while their previous popup is still closing.
-        if (dappMode) await new Promise(resolve => setTimeout(resolve, 600));
+        if (dappMode && connectPopupShown) await new Promise(resolve => setTimeout(resolve, 1200));
 
         setConnected(accs[0]);
         await validateAndRedirect(accs[0], dappMode);
@@ -967,24 +981,37 @@
         return;
       }
 
-      if (fromDappOverlay && (isConnecting || isValidating)) {
-        restartDappLogin();
+      if ((isConnecting || isValidating) && (fromDappOverlay || isMobileDappEnvironment())) {
+        // First tap repeats a sign request the wallet dropped; if that is not answered either, start over.
+        if (resendWalletSignature(1)) {
+          showSignOverlay();
+        } else {
+          restartDappLogin();
+        }
         return;
       }
 
-      const dappMode = fromDappOverlay || isMobileDappEnvironment();
-      if (dappMode) {
-        await waitForDappProvider(fromDappOverlay ? 400 : 1200);
+      if (isMobileBrowser() && !getProvider()) {
+        if (hasWalletAppTraces()) showDappOverlay('Opening Your Wallet', 'Waiting for your wallet to connect…', false, false);
+        await waitForDappProvider(walletWaitMs());
+      } else if (fromDappOverlay) {
+        await waitForDappProvider(400);
       }
+      if (isConnecting || isValidating) return; // The automatic login started while this call was waiting.
 
+      const dappMode = fromDappOverlay || isMobileDappEnvironment();
       const wallets = detectAvailableWallets();
 
       if (!wallets.length) {
+        // The wallet list only helps outside a wallet app, where it opens the app.
+        if (hasWalletAppTraces() || (isMobileBrowser() && !document.getElementById('walletSelectorOverlay'))) {
+          showDappOverlay('Wallet Not Ready', 'Your wallet app did not connect to this page yet. Unlock the wallet, then tap below.', true, true);
+          return;
+        }
         if (dappMode) {
           hideDappOverlay();
         }
-        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-        if (isMobile) {
+        if (isMobileBrowser()) {
           openMobileWalletAppModal();
           return;
         }
@@ -1013,11 +1040,27 @@
       openWalletSelectorModal(wallets, dappMode);
     }
 
+    /* Support help: ?wallet_debug=1 shows what the wallet app gives to this page. */
+    if (new URLSearchParams(window.location.search).get('wallet_debug') === '1') {
+      document.addEventListener('DOMContentLoaded', () => setTimeout(() => {
+        const names = ['ethereum', 'trustwallet', 'trustWallet', '_tw_', 'safepalProvider', 'safepal', 'tokenpocket', 'okxwallet', 'bitkeep'];
+        const box = document.createElement('pre');
+        box.style.cssText = 'position:fixed; left:0; right:0; bottom:0; z-index:10200; margin:0; padding:12px; white-space:pre-wrap; word-break:break-word; font-size:12px; background:#fff; color:#000;';
+        box.textContent = [
+          'Browser: ' + navigator.userAgent,
+          ...names.map(name => name + ': ' + (window[name] ? (walletProviderFrom(window[name]) ? 'ready' : 'no provider') : '-')),
+          'eip6963: ' + (eip6963Providers.map(p => p.info.name).join(', ') || '-'),
+          'detected: ' + (detectAvailableWallets().map(w => w.name).join(', ') || 'none')
+        ].join('\n');
+        document.body.appendChild(box);
+      }, 4000));
+    }
+
     // Automatic DApp entry runs inside Mobile Wallet DApp Browsers or when arriving with ?autoconnect=1 + injected provider
     document.addEventListener('DOMContentLoaded', async () => {
       const urlParams = new URLSearchParams(window.location.search);
       const hasAutoConnectParam = urlParams.get('autoconnect') === '1';
-      const provider = await waitForDappProvider(1200);
+      const provider = await waitForDappProvider(isMobileBrowser() ? 10000 : 1200);
       const dappMode = isMobileDappEnvironment() || (hasAutoConnectParam && !!provider);
       setDappFlagCookie(dappMode);
 
@@ -1036,6 +1079,9 @@
         return;
       }
 
+      if (isConnecting || isValidating) return; // The user already tapped Connect Wallet.
+
+      closeWalletSelectorModal(); // It may be open if the wallet added its provider late.
       showDappOverlay('DApp Browser Detected', 'Connecting your wallet on BNB Smart Chain…', false, false);
       await connectWallet(true);
     });

@@ -353,12 +353,12 @@ class AdminController extends Controller
     }
 
     /**
-     * Display IB Section -> Member Settings listing all members from member_details.
+     * Display IB Section -> Member Settings listing members whose member_details status is Active.
      */
     public function ibMemberSettings(Request $request)
     {
         $memberId = trim((string) $request->query('member_id', ''));
-        $query = MemberDetail::query();
+        $query = MemberDetail::query()->where('status', 'Active');
         if ($memberId !== '') {
             $query->where('memberid', $memberId);
         }
@@ -368,7 +368,7 @@ class AdminController extends Controller
             $filterMeta['filterSummary'] = 'Member: '.$memberId.(! empty($filterMeta['filterSummary']) ? ' | '.$filterMeta['filterSummary'] : '');
         }
         $result = array_merge($filterMeta, [
-            'data' => $query->orderBy('id', 'desc')->get(),
+            'data' => $query->orderByDesc('created_at')->orderByDesc('id')->get(),
             'pageTitle' => 'Member Settings',
             'action' => url('hdgteyusjasget/ib/member-settings'),
             'showMemberIdFilter' => true,
